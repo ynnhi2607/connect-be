@@ -76,6 +76,105 @@ paths:
       summary: Create a password account and start a session
       tags:
       - Auth
+  /api/v1/channels/{channelId}:
+    delete:
+      operationId: delete_1
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+      summary: Delete a channel (owner or moderator); the last channel cannot be deleted
+      tags:
+      - Channels
+    get:
+      operationId: get_1
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelView"
+          description: OK
+      summary: A channel the caller can read
+      tags:
+      - Channels
+    patch:
+      operationId: rename_1
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChannelName"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelView"
+          description: OK
+      summary: Rename a channel (owner or moderator)
+      tags:
+      - Channels
+  /api/v1/invites/{token}:
+    get:
+      operationId: preview
+      parameters:
+      - in: path
+        name: token
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvitePreview"
+          description: OK
+      summary: Preview the server behind an invite link
+      tags:
+      - Invites
+  /api/v1/invites/{token}/join:
+    post:
+      operationId: join
+      parameters:
+      - in: path
+        name: token
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JoinResult"
+          description: OK
+      summary: Join through an invite; joining a server you already belong to consumes
+        no use
+      tags:
+      - Invites
   /api/v1/me:
     get:
       operationId: me
@@ -126,8 +225,377 @@ paths:
         to authorizationUrl
       tags:
       - Me
+  /api/v1/me/servers/{serverId}:
+    delete:
+      operationId: leave
+      parameters:
+      - in: path
+        name: serverId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+      summary: Leave a server (not allowed for the owner)
+      tags:
+      - Servers
+  /api/v1/servers:
+    get:
+      operationId: listMine
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ServerSummary"
+          description: OK
+      summary: Servers the caller belongs to
+      tags:
+      - Servers
+    post:
+      operationId: create
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServerName"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServerDetail"
+          description: Created
+      summary: "Create a server; the caller becomes its owner and a #general channel\
+        \ is created"
+      tags:
+      - Servers
+  /api/v1/servers/{serverId}:
+    delete:
+      operationId: delete
+      parameters:
+      - in: path
+        name: serverId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+      summary: Delete a server with all its channels and invites (owner only)
+      tags:
+      - Servers
+    get:
+      operationId: get
+      parameters:
+      - in: path
+        name: serverId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServerDetail"
+          description: OK
+      summary: Server with its channels; 404 for non-members
+      tags:
+      - Servers
+    patch:
+      operationId: rename
+      parameters:
+      - in: path
+        name: serverId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServerName"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServerDetail"
+          description: OK
+      summary: Rename a server (owner only)
+      tags:
+      - Servers
+  /api/v1/servers/{serverId}/channels:
+    get:
+      operationId: list_1
+      parameters:
+      - in: path
+        name: serverId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ChannelView"
+          description: OK
+      summary: "Channels of a server, ordered by position"
+      tags:
+      - Channels
+    post:
+      operationId: create_2
+      parameters:
+      - in: path
+        name: serverId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChannelName"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelView"
+          description: Created
+      summary: Create a text channel (owner or moderator). Names are normalised Discord-style
+      tags:
+      - Channels
+  /api/v1/servers/{serverId}/invites:
+    get:
+      operationId: list
+      parameters:
+      - in: path
+        name: serverId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/InviteView"
+          description: OK
+      summary: Invites of a server without their tokens (owner or moderator)
+      tags:
+      - Invites
+    post:
+      operationId: create_1
+      parameters:
+      - in: path
+        name: serverId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateInvite"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedInvite"
+          description: Created
+      summary: Create an invite link (any member). The token is returned only once
+      tags:
+      - Invites
+  /api/v1/servers/{serverId}/invites/{inviteId}:
+    delete:
+      operationId: revoke
+      parameters:
+      - in: path
+        name: serverId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: inviteId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+      summary: Revoke an invite (owner or moderator)
+      tags:
+      - Invites
+  /api/v1/servers/{serverId}/members:
+    get:
+      operationId: list_2
+      parameters:
+      - in: path
+        name: serverId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MemberView"
+          description: OK
+      summary: Members of a server with their roles
+      tags:
+      - Members
+  /api/v1/servers/{serverId}/members/{userId}:
+    delete:
+      operationId: remove
+      parameters:
+      - in: path
+        name: serverId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: userId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+      summary: Remove a member with a lower role (owner or moderator)
+      tags:
+      - Members
+    patch:
+      operationId: changeRole
+      parameters:
+      - in: path
+        name: serverId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: userId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoleChange"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberView"
+          description: OK
+      summary: Make a member a moderator or a plain member (owner only)
+      tags:
+      - Members
 components:
   schemas:
+    ChannelName:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          minLength: 0
+      required:
+      - name
+    ChannelView:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+          - TEXT
+        name:
+          type: string
+        position:
+          type: integer
+          format: int32
+        serverId:
+          type: string
+          format: uuid
+      required:
+      - id
+      - kind
+      - name
+      - position
+      - serverId
+    CreateInvite:
+      type: object
+      properties:
+        expiresInHours:
+          type: integer
+          format: int32
+          maximum: 720
+          minimum: 1
+        maxUses:
+          type: integer
+          format: int32
+          maximum: 1000
+          minimum: 0
+      required:
+      - expiresInHours
+      - maxUses
+    CreatedInvite:
+      type: object
+      properties:
+        expiresAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        maxUses:
+          type: integer
+          format: int32
+        token:
+          type: string
+      required:
+      - expiresAt
+      - id
+      - maxUses
+      - token
     CsrfResponse:
       type: object
       properties:
@@ -138,6 +606,70 @@ components:
       required:
       - headerName
       - token
+    InvitePreview:
+      type: object
+      properties:
+        alreadyMember:
+          type: boolean
+        expiresAt:
+          type: string
+          format: date-time
+        memberCount:
+          type: integer
+          format: int64
+        serverId:
+          type: string
+          format: uuid
+        serverName:
+          type: string
+      required:
+      - alreadyMember
+      - expiresAt
+      - memberCount
+      - serverId
+      - serverName
+    InviteView:
+      type: object
+      properties:
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          type: string
+          format: uuid
+        expiresAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        maxUses:
+          type: integer
+          format: int32
+        revoked:
+          type: boolean
+        usedCount:
+          type: integer
+          format: int32
+      required:
+      - createdAt
+      - createdBy
+      - expiresAt
+      - id
+      - maxUses
+      - revoked
+      - usedCount
+    JoinResult:
+      type: object
+      properties:
+        alreadyMember:
+          type: boolean
+        serverId:
+          type: string
+          format: uuid
+      required:
+      - alreadyMember
+      - serverId
     LinkResponse:
       type: object
       properties:
@@ -170,6 +702,28 @@ components:
       required:
       - email
       - password
+    MemberView:
+      type: object
+      properties:
+        displayName:
+          type: string
+        joinedAt:
+          type: string
+          format: date-time
+        role:
+          type: string
+          enum:
+          - OWNER
+          - MODERATOR
+          - MEMBER
+        userId:
+          type: string
+          format: uuid
+      required:
+      - displayName
+      - joinedAt
+      - role
+      - userId
     ProviderResponse:
       type: object
       properties:
@@ -200,6 +754,83 @@ components:
       - displayName
       - email
       - password
+    RoleChange:
+      type: object
+      properties:
+        role:
+          type: string
+          enum:
+          - OWNER
+          - MODERATOR
+          - MEMBER
+      required:
+      - role
+    ServerDetail:
+      type: object
+      properties:
+        channels:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChannelView"
+        createdAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        memberCount:
+          type: integer
+          format: int64
+        myRole:
+          type: string
+          enum:
+          - OWNER
+          - MODERATOR
+          - MEMBER
+        name:
+          type: string
+        ownerId:
+          type: string
+          format: uuid
+      required:
+      - channels
+      - createdAt
+      - id
+      - memberCount
+      - myRole
+      - name
+      - ownerId
+    ServerName:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          minLength: 0
+      required:
+      - name
+    ServerSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        joinedAt:
+          type: string
+          format: date-time
+        myRole:
+          type: string
+          enum:
+          - OWNER
+          - MODERATOR
+          - MEMBER
+        name:
+          type: string
+      required:
+      - id
+      - joinedAt
+      - myRole
+      - name
     UserProfile:
       type: object
       properties:

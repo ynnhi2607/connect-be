@@ -51,6 +51,12 @@ public final class TestBrowser {
                 .POST(HttpRequest.BodyPublishers.ofString(body == null ? "" : JSON.writeValueAsString(body))));
     }
 
+    public Response patch(String path, Object body) {
+        return send(withCsrf(request(path))
+                .header("Content-Type", "application/json")
+                .method("PATCH", HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body))));
+    }
+
     public Response postWithoutCsrf(String path, Object body) {
         return send(request(path)
                 .header("Content-Type", "application/json")

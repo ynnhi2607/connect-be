@@ -16,8 +16,8 @@ where the project deliberately deviates from the spec.
 
 | Phase | Scope | Exit gate | Status |
 |---|---|---|---|
-| 0 | Foundation: PostgreSQL + Flyway, Redis sessions, CSRF, Google OIDC, Problem Details, modules, Testcontainers, OpenAPI contract, CI | Clean clone builds; auth and OIDC tests green on real infrastructure | In progress |
-| 1 | Servers, channels, roles, invites; idempotent transactional send; keyset history; edit/delete/reactions | T01–T06 | |
+| 0 | Foundation: PostgreSQL + Flyway, Redis sessions, CSRF, Google OIDC, Problem Details, modules, Testcontainers, OpenAPI contract, CI | Clean clone builds; auth and OIDC tests green on real infrastructure | Done |
+| 1 | Servers, channels, roles, invites; idempotent transactional send; keyset history; edit/delete/reactions | T01–T06 | In progress (1a community done) |
 | 2 | Native WebSocket gateway, snapshot + catch-up, bounded per-session queues | T11, T13, T17 | |
 | 3 | Transactional outbox, Kafka, Redis fan-out, two nodes, consumer inbox, `lite` profile | T07–T12 | |
 | 4 | Friends, blocks, DMs/group DMs, presence, typing, read state, notifications, rate limiting, revocation | T14, T15 | |

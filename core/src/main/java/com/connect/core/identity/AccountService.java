@@ -2,14 +2,19 @@ package com.connect.core.identity;
 
 import com.connect.core.identity.dto.PasswordCredentials;
 import com.connect.core.identity.dto.UserProfile;
+import com.connect.core.identity.dto.UserSummary;
 import com.connect.core.identity.exception.IdentityException;
 import com.connect.core.identity.model.User;
 import com.connect.core.identity.repository.UserIdentityRepository;
 import com.connect.core.identity.repository.UserRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -66,6 +71,17 @@ public class AccountService {
         return users.findByEmail(User.normalizeEmail(email))
                 .filter(User::hasPassword)
                 .map(user -> new PasswordCredentials(user.getId(), user.getEmail(), user.getPasswordHash()));
+    }
+
+    /** Display names for other modules (member lists, message authors). Unknown ids are omitted. */
+    @Transactional(readOnly = true)
+    public Map<UUID, UserSummary> summaries(Collection<UUID> userIds) {
+        if (userIds.isEmpty()) {
+            return Map.of();
+        }
+        return users.findAllById(Set.copyOf(userIds)).stream()
+                .collect(Collectors.toUnmodifiableMap(User::getId,
+                        user -> new UserSummary(user.getId(), user.getDisplayName())));
     }
 
     @Transactional(readOnly = true)
