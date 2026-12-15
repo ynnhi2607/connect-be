@@ -67,6 +67,31 @@ tasks.named('test') {
     }
 }
 
+// Local convenience: `./gradlew bootRun` exports KEY=VALUE pairs from an optional, git-ignored `.env`
+// as environment variables (e.g. GOOGLE_CLIENT_ID, SPRING_PROFILES_ACTIVE=google). Variables already
+// set in the shell win. Containers and production never read this file.
+tasks.named('bootRun') {
+    def envFile = file('.env')
+    inputs.files(fileTree(projectDir) { include '.env' })
+    doFirst {
+        if (!envFile.exists()) {
+            return
+        }
+        envFile.eachLine { line ->
+            def entry = line.trim()
+            if (!entry || entry.startsWith('#') || !entry.contains('=')) {
+                return
+            }
+            def key = entry.substring(0, entry.indexOf('=')).trim().replaceFirst(/^export\s+/, '')
+            def value = entry.substring(entry.indexOf('=') + 1).trim().replaceAll(/^(['"])(.*)\1$/, '$2')
+            if (key && System.getenv(key) == null) {
+                environment(key, value)
+            }
+        }
+        logger.lifecycle("Loaded environment from .env")
+    }
+}
+
 tasks.named('bootJar') {
     archiveFileName = 'app.jar'
 }
