@@ -48,8 +48,18 @@ jobs:
       - name: Grant execute permission
         run: chmod +x gradlew
 
-      - name: Run tests
-        run: ./gradlew test --no-daemon
+      # Unit + integration tests against real PostgreSQL, Redis and an OIDC provider (Testcontainers),
+      # module boundary verification and the OpenAPI contract check.
+      - name: Build and test
+        run: ./gradlew build --no-daemon
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: test-reports
+          path: build/reports/tests/
+          retention-days: 7
 
   docker-build:
     name: Build Docker image
