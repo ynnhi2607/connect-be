@@ -1,5 +1,5 @@
-# Local development dependencies. `./gradlew bootRun` starts these automatically
-# (spring-boot-docker-compose) and wires the connection details; no .env needed.
+# Local development dependencies. Host ports are random (127.0.0.1::port) to avoid clashes;
+# `./gradlew bootRun` starts these (spring-boot-docker-compose) and discovers the ports itself.
 services:
   postgres:
     image: postgres:18-alpine
@@ -8,14 +8,14 @@ services:
       POSTGRES_USER: connect
       POSTGRES_PASSWORD: connect
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1::5432"
     volumes:
       - postgres_data:/var/lib/postgresql
 
   redis:
     image: redis:8-alpine
     ports:
-      - "127.0.0.1:6379:6379"
+      - "127.0.0.1::6379"
 
 volumes:
   postgres_data:
