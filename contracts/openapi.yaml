@@ -13,16 +13,10 @@ paths:
   /api/v1/auth/csrf:
     get:
       operationId: csrf
-      parameters:
-      - in: query
-        name: token
-        required: true
-        schema:
-          $ref: "#/components/schemas/CsrfToken"
       responses:
         "200":
           content:
-            '*/*':
+            application/json:
               schema:
                 $ref: "#/components/schemas/CsrfResponse"
           description: OK
@@ -41,7 +35,7 @@ paths:
       responses:
         "200":
           content:
-            '*/*':
+            application/json:
               schema:
                 $ref: "#/components/schemas/UserProfile"
           description: OK
@@ -54,7 +48,7 @@ paths:
       responses:
         "200":
           content:
-            '*/*':
+            application/json:
               schema:
                 type: array
                 items:
@@ -75,7 +69,7 @@ paths:
       responses:
         "201":
           content:
-            '*/*':
+            application/json:
               schema:
                 $ref: "#/components/schemas/UserProfile"
           description: Created
@@ -88,7 +82,7 @@ paths:
       responses:
         "200":
           content:
-            '*/*':
+            application/json:
               schema:
                 $ref: "#/components/schemas/UserProfile"
           description: OK
@@ -124,7 +118,7 @@ paths:
       responses:
         "200":
           content:
-            '*/*':
+            application/json:
               schema:
                 $ref: "#/components/schemas/LinkResponse"
           description: OK
@@ -141,20 +135,16 @@ components:
           type: string
         token:
           type: string
-    CsrfToken:
-      type: object
-      properties:
-        headerName:
-          type: string
-        parameterName:
-          type: string
-        token:
-          type: string
+      required:
+      - headerName
+      - token
     LinkResponse:
       type: object
       properties:
         authorizationUrl:
           type: string
+      required:
+      - authorizationUrl
     LinkedIdentity:
       type: object
       properties:
@@ -163,6 +153,9 @@ components:
           format: date-time
         provider:
           type: string
+      required:
+      - linkedAt
+      - provider
     LoginRequest:
       type: object
       properties:
@@ -184,6 +177,9 @@ components:
           type: string
         id:
           type: string
+      required:
+      - authorizationUrl
+      - id
     RegisterRequest:
       type: object
       properties:
@@ -223,6 +219,13 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/LinkedIdentity"
+      required:
+      - createdAt
+      - displayName
+      - email
+      - hasPassword
+      - id
+      - identities
   securitySchemes:
     session:
       in: cookie

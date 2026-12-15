@@ -4,6 +4,7 @@ import com.connect.identity.application.AccountService;
 import com.connect.identity.application.UserProfile;
 import com.connect.identity.security.SessionLogin;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -46,7 +47,7 @@ class AuthController {
 
     @GetMapping("/csrf")
     @Operation(summary = "Issue the CSRF token (also set as the XSRF-TOKEN cookie)")
-    AuthDtos.CsrfResponse csrf(CsrfToken token) {
+    AuthDtos.CsrfResponse csrf(@Parameter(hidden = true) CsrfToken token) {
         return new AuthDtos.CsrfResponse(token.getHeaderName(), token.getToken());
     }
 
