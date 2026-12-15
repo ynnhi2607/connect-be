@@ -1,27 +1,35 @@
-# ADR-0001: Modular monolith with verified module boundaries
+# ADR-0001: Modular monolith split into `core` and `api` build modules
 
-- Status: accepted
+- Status: accepted (revised 2026-12-16)
 - Date: 2026-12-15
 
 ## Context
 
-The previous code split into Gradle modules `api` and `core` by technical layer: controllers lived in
-both, and nothing stopped any class from using any other. The product will grow into identity,
-community, messaging, realtime, streaming and voice concerns, developed by one person.
+The original code had Gradle modules `api` and `core`, but controllers lived in both and nothing
+stopped any class from using any other. The product will grow into identity, community, messaging,
+realtime, streaming and voice concerns, developed by one person, and phase 3 needs background roles
+(outbox relay, fan-out worker) that should not carry a web stack.
 
 ## Decision
 
-- One deployable Spring Boot application, organised by **feature package** under `com.connect`
-  (`identity`, later `community`, `messaging`, `realtime`, …) plus an open `shared` module.
-- Each top-level package is an application module. Its top-level package is its public API; sub-packages
-  (`domain`, `application`, `web`, `security`) are internal.
-- Spring Modulith's `ApplicationModules.verify()` runs in the test suite and fails the build on access to
-  another module's internals or on dependency cycles.
-- Split into separate services only when a measured need appears (independent scaling, failure isolation),
-  starting with roles run from the same artifact (relay, fan-out worker) in phase 3.
+- **Gradle modules by role**, enforced by the compiler:
+  - `core`: business logic organised **by feature** (`identity`, later `community`, `messaging`, …)
+    plus an open `shared` package. It has no web dependency, so services cannot touch HTTP types.
+    Flyway migrations live here with the model they describe.
+  - `api`: the Spring Boot application exposing `core` over HTTP: controllers per feature,
+    security (sessions, OIDC), error mapping, OpenAPI.
+  - `worker` (phase 3): relay and consumers, depending on `core` only.
+- **Inside `core`, each feature package is an application module** (Spring Modulith). Its root
+  package holds the public services; `dto` and `exception` are named interfaces; `model` and
+  `repository` are internal. `ApplicationModules.verify()` fails the build on access to another
+  module's internals or on cycles. The `api` layer uses the same public surface (services, DTOs,
+  exceptions), never repositories or entities.
+- Feature layout inside `core` follows the familiar `dto/ exception/ model/ repository/ XxxService` shape.
+- Split into separately deployed services only when a measured need appears.
 
 ## Consequences
 
-- Refactoring across modules is cheap and transactional; boundaries are still enforced by a test.
-- Module documentation (PlantUML) is generated into `build/spring-modulith-docs`.
-- Gradle multi-module builds are no longer needed for encapsulation.
+- Two complementary guards: Gradle keeps the web out of the domain; Modulith keeps features apart.
+- A feature's HTTP endpoints and its services live in different modules (`api/…/identity` and
+  `core/…/identity`), which is slightly more navigation in exchange for those guarantees.
+- Module documentation (PlantUML) is generated into `core/build/spring-modulith-docs`.

@@ -1,0 +1,94 @@
+package com.connect.core.identity;
+
+import com.connect.core.identity.dto.PasswordCredentials;
+import com.connect.core.identity.dto.UserProfile;
+import com.connect.core.identity.exception.IdentityException;
+import com.connect.core.identity.model.User;
+import com.connect.core.identity.repository.UserIdentityRepository;
+import com.connect.core.identity.repository.UserRepository;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class AccountService {
+
+    /** BCrypt only uses the first 72 bytes; longer inputs are rejected rather than silently truncated. */
+    public static final int PASSWORD_MAX_BYTES = 72;
+
+    private final UserRepository users;
+    private final UserIdentityRepository identities;
+    private final PasswordEncoder passwordEncoder;
+    private final Clock clock;
+
+    public AccountService(UserRepository users, UserIdentityRepository identities, PasswordEncoder passwordEncoder,
+            Clock clock) {
+        this.users = users;
+        this.identities = identities;
+        this.passwordEncoder = passwordEncoder;
+        this.clock = clock;
+    }
+
+    /**
+     * Creates a password account and returns its id. Uniqueness is enforced by the database constraint,
+     * so two concurrent registrations for the same email yield exactly one account and one
+     * {@code email_taken} conflict.
+     */
+    @Transactional
+    public UUID register(String email, String displayName, String rawPassword) {
+        if (rawPassword.getBytes(StandardCharsets.UTF_8).length > PASSWORD_MAX_BYTES) {
+            throw IdentityException.passwordTooLong();
+        }
+        String normalizedEmail = User.normalizeEmail(email);
+        if (users.existsByEmail(normalizedEmail)) {
+            throw IdentityException.emailTaken();
+        }
+        User user = User.withPassword(normalizedEmail, displayName, passwordEncoder.encode(rawPassword),
+                clock.instant());
+        try {
+            return users.saveAndFlush(user).getId();
+        } catch (DataIntegrityViolationException raceLost) {
+            throw IdentityException.emailTaken();
+        }
+    }
+
+    /**
+     * Stored credentials for password sign-in. Empty for unknown emails and for accounts that only sign
+     * in through an external identity.
+     */
+    @Transactional(readOnly = true)
+    public Optional<PasswordCredentials> passwordCredentials(String email) {
+        return users.findByEmail(User.normalizeEmail(email))
+                .filter(User::hasPassword)
+                .map(user -> new PasswordCredentials(user.getId(), user.getEmail(), user.getPasswordHash()));
+    }
+
+    @Transactional(readOnly = true)
+    public UserProfile profile(UUID userId) {
+        User user = users.findById(userId).orElseThrow(IdentityException::userNotFound);
+        var linked = identities.findByUserIdOrderByLinkedAt(userId).stream()
+                .map(identity -> new UserProfile.LinkedIdentity(identity.getProvider(), identity.getLinkedAt()))
+                .toList();
+        return new UserProfile(user.getId(), user.getEmail(), user.getDisplayName(), user.hasPassword(), linked,
+                user.getCreatedAt());
+    }
+
+    /** Removes an external identity unless it is the user's last way to sign in. */
+    @Transactional
+    public void unlink(UUID userId, String provider) {
+        User user = users.findById(userId).orElseThrow(IdentityException::userNotFound);
+        var linked = identities.findByUserIdOrderByLinkedAt(userId);
+        if (linked.stream().noneMatch(identity -> identity.getProvider().equals(provider))) {
+            throw IdentityException.notLinked();
+        }
+        if (!user.hasPassword() && linked.size() == 1) {
+            throw IdentityException.lastSignInMethod();
+        }
+        identities.deleteByUserIdAndProvider(userId, provider);
+    }
+}

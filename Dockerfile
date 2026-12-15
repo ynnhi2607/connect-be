@@ -5,11 +5,14 @@ WORKDIR /workspace
 
 COPY gradlew settings.gradle build.gradle ./
 COPY gradle ./gradle
-RUN --mount=type=cache,target=/root/.gradle ./gradlew dependencies --no-daemon -q > /dev/null
+COPY core/build.gradle ./core/
+COPY api/build.gradle ./api/
+RUN --mount=type=cache,target=/root/.gradle ./gradlew :api:dependencies --no-daemon -q > /dev/null
 
-COPY src ./src
-RUN --mount=type=cache,target=/root/.gradle ./gradlew bootJar --no-daemon -x test \
-    && java -Djarmode=tools -jar build/libs/app.jar extract --layers --launcher --destination /workspace/extracted
+COPY core/src ./core/src
+COPY api/src ./api/src
+RUN --mount=type=cache,target=/root/.gradle ./gradlew :api:bootJar --no-daemon -x test \
+    && java -Djarmode=tools -jar api/build/libs/app.jar extract --layers --launcher --destination /workspace/extracted
 
 
 FROM eclipse-temurin:21-jre-jammy AS runtime
