@@ -29,13 +29,11 @@ automatically. The API listens on `http://localhost:8080`, Swagger UI on
 1. In Google Cloud Console create an OAuth client of type *Web application*.
 2. Authorized redirect URIs: `http://localhost:5173/login/oauth2/code/google` (through the Vite proxy)
    and, for production, `https://<your-domain>/login/oauth2/code/google`.
-3. Run with the `google` profile:
+3. `cp .env.example .env` and fill `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`
+   (`SPRING_PROFILES_ACTIVE=google` is already set there). `./gradlew bootRun` loads `.env`
+   automatically; variables exported in the shell take precedence.
 
-```bash
-GOOGLE_CLIENT_ID=... GOOGLE_CLIENT_SECRET=... SPRING_PROFILES_ACTIVE=google ./gradlew bootRun
-```
-
-Never commit these values.
+`.env` is git-ignored and never copied into images. Never commit these values.
 
 ## Test
 
@@ -70,19 +68,27 @@ After an intentional API change, regenerate the contract and commit it:
 ## Layout
 
 ```text
-src/main/java/com/connect/
-  identity/        accounts, sessions, Google OIDC          (module)
-    CurrentUser    public API used by other modules
-    domain/ application/ security/ web/                       (internal)
-  shared/          error model, request correlation, config  (open module)
-src/main/resources/db/migration/   Flyway migrations
-contracts/openapi.yaml             published REST contract
-docs/                              spec, roadmap, ADRs
+core/                                   business logic, no web dependencies
+  src/main/java/com/connect/core/
+    identity/                           feature module (Spring Modulith)
+      AccountService, ExternalIdentityService   public API
+      dto/ exception/                   shared with other modules and api
+      model/ repository/                internal
+    shared/                             error model, clock (open module)
+  src/main/resources/db/migration/      Flyway migrations
+api/                                    Spring Boot application (HTTP)
+  src/main/java/com/connect/
+    ConnectApplication
+    api/identity/                       controllers per feature
+    api/security/                       sessions, CSRF, Google OIDC, CurrentUser
+    api/web/ api/config/                problem details, request ids, OpenAPI
+contracts/openapi.yaml                  published REST contract
+docs/                                   spec, roadmap, ADRs
 ```
 
 ## Decisions
 
-- [ADR-0001](docs/adr/0001-modular-monolith.md) Modular monolith with verified module boundaries
+- [ADR-0001](docs/adr/0001-modular-monolith.md) Modular monolith: core and api build modules, verified feature boundaries
 - [ADR-0002](docs/adr/0002-postgresql.md) PostgreSQL instead of MySQL
 - [ADR-0003](docs/adr/0003-session-cookies.md) Server-side sessions instead of JWT in localStorage
 - [ADR-0004](docs/adr/0004-external-identity-linking.md) Google OIDC and account linking policy
