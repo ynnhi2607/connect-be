@@ -58,7 +58,7 @@ jobs:
         uses: actions/upload-artifact@v5
         with:
           name: test-reports
-          path: build/reports/tests/
+          path: "**/build/reports/tests/"
           retention-days: 7
 
   docker-build:

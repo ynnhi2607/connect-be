@@ -1,1 +1,5 @@
 rootProject.name = 'connect-be'
+
+// core: domain and use cases per feature, no web dependencies (enforced by the build).
+// api:  Spring Boot app exposing core over HTTP (controllers, security, error mapping).
+include 'core', 'api'

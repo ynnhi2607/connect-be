@@ -1,101 +1,41 @@
 plugins {
-    id 'java'
-    alias(libs.plugins.spring.boot)
+    alias(libs.plugins.spring.boot) apply false
 }
 
-group = 'com.connect'
-version = '0.1.0-SNAPSHOT'
+subprojects {
+    apply plugin: 'java'
 
-java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
-    }
-}
+    group = 'com.connect'
+    version = '0.1.0-SNAPSHOT'
 
-repositories {
-    mavenCentral()
-}
-
-dependencies {
-    implementation platform(libs.spring.boot.bom)
-    implementation platform(libs.spring.modulith.bom)
-    testImplementation platform(libs.spring.boot.bom)
-    testImplementation platform(libs.spring.modulith.bom)
-    developmentOnly platform(libs.spring.boot.bom)
-
-    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
-    implementation 'org.springframework.boot:spring-boot-starter-validation'
-    implementation 'org.springframework.boot:spring-boot-starter-actuator'
-    implementation 'org.springframework.boot:spring-boot-starter-security'
-    implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-client'
-    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
-    implementation 'org.springframework.boot:spring-boot-starter-flyway'
-    implementation 'org.springframework.boot:spring-boot-starter-data-redis'
-    implementation 'org.springframework.boot:spring-boot-starter-session-data-redis'
-    implementation 'org.springframework.modulith:spring-modulith-starter-core'
-    implementation libs.springdoc.webmvc
-
-    runtimeOnly 'org.flywaydb:flyway-database-postgresql'
-    runtimeOnly 'org.postgresql:postgresql'
-
-    developmentOnly 'org.springframework.boot:spring-boot-devtools'
-    developmentOnly 'org.springframework.boot:spring-boot-docker-compose'
-
-    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
-    testImplementation 'org.springframework.boot:spring-boot-starter-security-test'
-    testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
-    testImplementation 'org.springframework.boot:spring-boot-testcontainers'
-    testImplementation 'org.springframework.modulith:spring-modulith-starter-test'
-    testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
-    testImplementation 'org.testcontainers:testcontainers-postgresql'
-    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-}
-
-tasks.withType(JavaCompile).configureEach {
-    options.encoding = 'UTF-8'
-    options.compilerArgs += ['-parameters', '-Xlint:all', '-Xlint:-processing', '-Xlint:-serial']
-}
-
-tasks.named('test') {
-    useJUnitPlatform()
-    systemProperty 'updateContract', project.hasProperty('updateContract')
-    inputs.files(fileTree('contracts'))
-    outputs.upToDateWhen { !project.hasProperty('updateContract') }
-    testLogging {
-        events 'failed', 'skipped'
-        exceptionFormat 'full'
-    }
-}
-
-// Local convenience: `./gradlew bootRun` exports KEY=VALUE pairs from an optional, git-ignored `.env`
-// as environment variables (e.g. GOOGLE_CLIENT_ID, SPRING_PROFILES_ACTIVE=google). Variables already
-// set in the shell win. Containers and production never read this file.
-tasks.named('bootRun') {
-    def envFile = file('.env')
-    inputs.files(fileTree(projectDir) { include '.env' })
-    doFirst {
-        if (!envFile.exists()) {
-            return
+    java {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(21)
         }
-        envFile.eachLine { line ->
-            def entry = line.trim()
-            if (!entry || entry.startsWith('#') || !entry.contains('=')) {
-                return
-            }
-            def key = entry.substring(0, entry.indexOf('=')).trim().replaceFirst(/^export\s+/, '')
-            def value = entry.substring(entry.indexOf('=') + 1).trim().replaceAll(/^(['"])(.*)\1$/, '$2')
-            if (key && System.getenv(key) == null) {
-                environment(key, value)
-            }
-        }
-        logger.lifecycle("Loaded environment from .env")
     }
-}
 
-tasks.named('bootJar') {
-    archiveFileName = 'app.jar'
-}
+    repositories {
+        mavenCentral()
+    }
 
-tasks.named('jar') {
-    enabled = false
+    dependencies {
+        implementation platform(libs.spring.boot.bom)
+        implementation platform(libs.spring.modulith.bom)
+        testImplementation platform(libs.spring.boot.bom)
+        testImplementation platform(libs.spring.modulith.bom)
+        testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+        options.compilerArgs += ['-parameters', '-Xlint:all', '-Xlint:-processing', '-Xlint:-serial']
+    }
+
+    tasks.named('test') {
+        useJUnitPlatform()
+        testLogging {
+            events 'failed', 'skipped'
+            exceptionFormat 'full'
+        }
+    }
 }

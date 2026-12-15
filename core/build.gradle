@@ -1,0 +1,20 @@
+plugins {
+    id 'java-library'
+}
+
+// No spring-web/webmvc here on purpose: business code cannot depend on HTTP types.
+dependencies {
+    api platform(libs.spring.boot.bom)
+    api 'org.springframework.boot:spring-boot-starter-data-jpa'
+    api 'org.springframework.boot:spring-boot-starter-validation'
+    api 'org.springframework.security:spring-security-crypto'
+    api 'org.springframework.modulith:spring-modulith-starter-core'
+
+    // Schema migrations ship with the domain they describe.
+    implementation 'org.springframework.boot:spring-boot-starter-flyway'
+    runtimeOnly 'org.flywaydb:flyway-database-postgresql'
+    runtimeOnly 'org.postgresql:postgresql'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.modulith:spring-modulith-starter-test'
+}
