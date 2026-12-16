@@ -121,6 +121,77 @@ class ConcurrentSendTests extends IntegrationTest {
         assertThat(count("select count(*) from channel_events where channel_id = ?", channelId)).isEqualTo(1);
     }
 
+    /** T05: concurrent edits of one version through both nodes: exactly one wins, the rest conflict. */
+    @Test
+    void concurrentEditsOfTheSameVersionHaveExactlyOneWinner() throws Exception {
+        Session ana = signUp("Ana");
+        String channelId = generalChannel(ana);
+        String messageId = send(ana.browser(), channelId, "original").assertStatus(201).json().get("id").asString();
+        String path = "/api/v1/channels/" + channelId + "/messages/" + messageId;
+
+        List<Callable<TestBrowser.Response>> edits = new ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            TestBrowser browser = i % 2 == 0 ? ana.browser() : ana.browser().on(nodeB.baseUrl());
+            String body = "edit " + i;
+            edits.add(() -> browser.exchange("PATCH", path, Map.of("body", body),
+                    Map.of("Idempotency-Key", UUID.randomUUID().toString(), "If-Match", "\"1\"")));
+        }
+
+        List<TestBrowser.Response> responses = runTogether(edits);
+
+        assertThat(responses).filteredOn(r -> r.status() == 200).hasSize(1);
+        assertThat(responses).filteredOn(r -> r.status() == 409)
+                .allSatisfy(r -> assertThat(r.json().get("code").asString()).isEqualTo("version_conflict"))
+                .hasSize(9);
+        assertThat(count("select count(*) from channel_events where channel_id = ? and type = 'message.updated'",
+                channelId)).isEqualTo(1);
+        assertThat(count("select version from messages where channel_id = ?", channelId)).isEqualTo(2);
+    }
+
+    /**
+     * T06 (reactions): a storm of concurrent add/remove requests from several users through both nodes.
+     * The table never holds duplicates, and replaying the event log reproduces the table exactly, which
+     * also proves no "added" event was recorded for a reaction that was already present.
+     */
+    @Test
+    void concurrentReactionStormKeepsEventsAndStateConsistent() throws Exception {
+        Session owner = signUp("Owner");
+        String channelId = generalChannel(owner);
+        List<Session> reactors = new ArrayList<>(List.of(owner));
+        for (int i = 0; i < 2; i++) {
+            Session reactor = signUp("Reactor" + i);
+            join(owner, reactor, channelId);
+            reactors.add(reactor);
+        }
+        String messageId = send(owner.browser(), channelId, "react!").assertStatus(201).json().get("id").asString();
+        String reactionPath = "/api/v1/channels/" + channelId + "/messages/" + messageId + "/reactions/%F0%9F%94%A5";
+
+        List<Callable<Integer>> operations = new ArrayList<>();
+        for (int i = 0; i < 36; i++) {
+            Session reactor = reactors.get(i % reactors.size());
+            TestBrowser browser = i % 2 == 0 ? reactor.browser() : reactor.browser().on(nodeB.baseUrl());
+            String method = (i / reactors.size()) % 2 == 0 ? "PUT" : "DELETE";
+            operations.add(() -> browser.exchange(method, reactionPath, null,
+                    Map.of("Idempotency-Key", UUID.randomUUID().toString())).status());
+        }
+
+        assertThat(runTogether(operations)).containsOnly(200);
+
+        var present = new HashSet<String>();
+        List<Map<String, Object>> events = jdbc.sql("""
+                        select type, payload ->> 'userId' as user_id from channel_events
+                        where channel_id = ? and type like 'reaction.%' order by seq""")
+                .param(UUID.fromString(channelId)).query().listOfRows();
+        for (Map<String, Object> event : events) {
+            String user = (String) event.get("user_id");
+            boolean changed = "reaction.added".equals(event.get("type")) ? present.add(user) : present.remove(user);
+            assertThat(changed).as("event %s for %s must change state", event.get("type"), user).isTrue();
+        }
+        List<String> stored = jdbc.sql("select user_id::text from reactions where message_id = ?")
+                .param(UUID.fromString(messageId)).query(String.class).list();
+        assertThat(stored).doesNotHaveDuplicates().containsExactlyInAnyOrderElementsOf(present);
+    }
+
     private long count(String sql, String channelId) {
         return jdbc.sql(sql).param(UUID.fromString(channelId)).query(Long.class).single();
     }

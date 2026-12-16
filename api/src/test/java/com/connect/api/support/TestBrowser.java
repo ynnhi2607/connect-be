@@ -51,9 +51,18 @@ public final class TestBrowser {
     }
 
     public Response post(String path, Object body, Map<String, String> headers) {
-        HttpRequest.Builder builder = withCsrf(request(path)).header("Content-Type", "application/json");
+        return exchange("POST", path, body, headers);
+    }
+
+    /** Any unsafe method with optional JSON body and extra headers (CSRF added automatically). */
+    public Response exchange(String method, String path, Object body, Map<String, String> headers) {
+        HttpRequest.Builder builder = withCsrf(request(path));
         headers.forEach(builder::header);
-        return send(builder.POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body))));
+        if (body == null) {
+            return send(builder.method(method, HttpRequest.BodyPublishers.noBody()));
+        }
+        builder.header("Content-Type", "application/json");
+        return send(builder.method(method, HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body))));
     }
 
     public Response get(String pathOrUrl) {

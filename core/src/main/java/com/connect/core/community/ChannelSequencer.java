@@ -25,26 +25,28 @@ public class ChannelSequencer {
         this.jdbc = jdbc;
     }
 
-    /** Locks the actor's membership and the channel; returns the current head. 404 for non-members. */
+    /** What a writer learns while holding the locks: the head and its role, read under the share lock. */
+    public record AppendLock(long head, ServerRole role) {
+    }
+
+    /** Locks the actor's membership and the channel. 404 for non-members. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public long lockForAppend(UUID actorId, UUID channelId) {
-        boolean member = jdbc.sql("""
-                        select 1 from channels c
+    public AppendLock lockForAppend(UUID actorId, UUID channelId) {
+        ServerRole role = jdbc.sql("""
+                        select m.role from channels c
                         join server_members m on m.server_id = c.server_id and m.user_id = :actorId
                         where c.id = :channelId
                         for share of m""")
                 .param("actorId", actorId)
                 .param("channelId", channelId)
-                .query(Integer.class)
+                .query((rs, row) -> ServerRole.valueOf(rs.getString("role")))
                 .optional()
-                .isPresent();
-        if (!member) {
-            throw CommunityException.channelNotFound();
-        }
-        return jdbc.sql("select event_head from channels where id = :channelId for update")
+                .orElseThrow(CommunityException::channelNotFound);
+        long head = jdbc.sql("select event_head from channels where id = :channelId for update")
                 .param("channelId", channelId)
                 .query(Long.class)
                 .single();
+        return new AppendLock(head, role);
     }
 
     /**
