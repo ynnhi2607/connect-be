@@ -197,7 +197,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/SendMessage"
+              $ref: "#/components/schemas/MessageBody"
         required: true
       responses:
         "200":
@@ -213,6 +213,157 @@ paths:
                 $ref: "#/components/schemas/MessageView"
           description: Created
       summary: Send a message idempotently
+      tags:
+      - Messages
+  /api/v1/channels/{channelId}/messages/{messageId}:
+    delete:
+      operationId: delete_2
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: messageId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageView"
+          description: OK
+      summary: Delete a message (author or moderator); deleting again is a no-op
+      tags:
+      - Messages
+    patch:
+      description: "If-Match must carry the version being edited (e.g. \"3\"). If\
+        \ the message changed in the meantime the edit is rejected with 409 version_conflict;\
+        \ without If-Match: 428."
+      operationId: edit
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: messageId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - description: "Version being edited, as returned in `version` or the ETag header"
+        in: header
+        name: If-Match
+        required: false
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MessageBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageView"
+          description: OK
+      summary: Edit your message
+      tags:
+      - Messages
+  /api/v1/channels/{channelId}/messages/{messageId}/reactions/{emoji}:
+    delete:
+      operationId: removeReaction
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: messageId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: emoji
+        required: true
+        schema:
+          type: string
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageView"
+          description: OK
+      summary: Remove your reaction (removing an absent reaction is a no-op)
+      tags:
+      - Messages
+    put:
+      operationId: addReaction
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: messageId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: emoji
+        required: true
+        schema:
+          type: string
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageView"
+          description: OK
+      summary: "Add your reaction (desired state: adding twice is a no-op)"
       tags:
       - Messages
   /api/v1/invites/{token}:
@@ -803,6 +954,15 @@ components:
       - joinedAt
       - role
       - userId
+    MessageBody:
+      type: object
+      properties:
+        body:
+          type: string
+          maxLength: 16000
+          minLength: 0
+      required:
+      - body
     MessagePage:
       type: object
       properties:
@@ -837,9 +997,21 @@ components:
         createdAt:
           type: string
           format: date-time
+        deleted:
+          type: boolean
+        editedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+          description: "Last edit, or null"
         id:
           type: string
           format: uuid
+        reactions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReactionSummary"
         seq:
           type: string
         version:
@@ -851,7 +1023,9 @@ components:
       - body
       - channelId
       - createdAt
+      - deleted
       - id
+      - reactions
       - seq
       - version
     ProviderResponse:
@@ -864,6 +1038,20 @@ components:
       required:
       - authorizationUrl
       - id
+    ReactionSummary:
+      type: object
+      properties:
+        count:
+          type: integer
+          format: int64
+        emoji:
+          type: string
+        me:
+          type: boolean
+      required:
+      - count
+      - emoji
+      - me
     RegisterRequest:
       type: object
       properties:
@@ -895,15 +1083,6 @@ components:
           - MEMBER
       required:
       - role
-    SendMessage:
-      type: object
-      properties:
-        body:
-          type: string
-          maxLength: 16000
-          minLength: 0
-      required:
-      - body
     ServerDetail:
       type: object
       properties:

@@ -5,5 +5,7 @@ public enum ErrorCategory {
     UNAUTHENTICATED,
     FORBIDDEN,
     NOT_FOUND,
-    CONFLICT
+    CONFLICT,
+    /** A required precondition header (e.g. If-Match) is missing: HTTP 428. */
+    PRECONDITION_REQUIRED
 }
