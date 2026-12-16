@@ -26,6 +26,10 @@ API through Nginx.
 - Sessions are revocable instantly (logout, future "sign out everywhere", membership revocation).
 - Redis is now a hard dependency for authenticated requests; its outage is an outage of signed-in traffic.
   This is documented as the degraded mode until a fallback is justified.
-- Session attributes are JDK-serialised; principals are kept small and serialisable. Switching to a JSON
-  serializer is a candidate improvement before rolling deploys need cross-version compatibility.
+- Session attributes are JDK-serialised with fully qualified class names; principals are kept small and
+  serialisable. Moving a principal class to another package made existing sessions fail with HTTP 500
+  (seen in development after the core/api split). Sessions are therefore read with a lenient
+  serializer: an attribute that cannot be deserialized is dropped and logged, so affected users are
+  signed out once instead of getting errors after a deploy. A JSON serializer with explicit type ids
+  remains the candidate if rolling deploys need sessions to survive class changes.
 - Cross-origin clients are not supported by default (`app.security.cors-allowed-origins` is empty).
