@@ -40,8 +40,11 @@ public abstract class IntegrationTest {
 
     @DynamicPropertySource
     static void oidcProvider(DynamicPropertyRegistry registry) {
-        registry.add("spring.security.oauth2.client.provider.google.issuer-uri",
-                () -> "http://localhost:" + OIDC_PROVIDER.getMappedPort(8080) + "/google");
+        registry.add("spring.security.oauth2.client.provider.google.issuer-uri", IntegrationTest::issuerUri);
+    }
+
+    static String issuerUri() {
+        return "http://localhost:" + OIDC_PROVIDER.getMappedPort(8080) + "/google";
     }
 
     @LocalServerPort
@@ -56,7 +59,7 @@ public abstract class IntegrationTest {
     }
 
     /** A freshly registered, signed-in user with their own cookie jar. */
-    protected record Session(TestBrowser browser, String userId, String displayName) {
+    public record Session(TestBrowser browser, String userId, String displayName) {
     }
 
     protected Session signUp(String displayName) {

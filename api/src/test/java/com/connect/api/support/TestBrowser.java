@@ -25,16 +25,35 @@ public final class TestBrowser {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final String baseUrl;
-    private final CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+    private final CookieManager cookies;
     private final HttpClient client;
 
     TestBrowser(String baseUrl) {
+        this(baseUrl, new CookieManager(null, CookiePolicy.ACCEPT_ALL));
+    }
+
+    private TestBrowser(String baseUrl, CookieManager cookies) {
         this.baseUrl = baseUrl;
+        this.cookies = cookies;
         this.client = HttpClient.newBuilder()
                 .cookieHandler(cookies)
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .connectTimeout(Duration.ofSeconds(5))
                 .build();
+    }
+
+    /**
+     * The same browser (same cookie jar, so the same session) talking to another backend instance.
+     * Cookies for {@code localhost} are port-agnostic, like in a real browser behind a load balancer.
+     */
+    public TestBrowser on(String otherBaseUrl) {
+        return new TestBrowser(otherBaseUrl, cookies);
+    }
+
+    public Response post(String path, Object body, Map<String, String> headers) {
+        HttpRequest.Builder builder = withCsrf(request(path)).header("Content-Type", "application/json");
+        headers.forEach(builder::header);
+        return send(builder.POST(HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body))));
     }
 
     public Response get(String pathOrUrl) {

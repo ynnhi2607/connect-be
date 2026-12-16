@@ -4,7 +4,7 @@ Spring Boot backend for Connect, a real-time community chat (servers, channels, 
 portfolio project with production practices: verified module boundaries, tests on real infrastructure,
 explicit invariants and architecture decision records.
 
-> Status: **phase 0 (foundation)**. See [docs/roadmap.md](docs/roadmap.md) for what is built and what is next.
+> Status: **phase 1b (messaging)**. See [docs/roadmap.md](docs/roadmap.md) for what is built and what is next.
 
 ## Stack
 
@@ -48,6 +48,11 @@ Runs everything against real PostgreSQL, Redis and an OIDC provider in container
 | `PasswordAuthTests` | Registration, login, logout invalidation, CSRF enforcement and rotation, generic credential errors, validation problems |
 | `ConcurrentRegistrationTests` | 12 simultaneous registrations for one email → exactly one account, 11 conflicts |
 | `GoogleSignInTests` | Full OIDC code flow: sign-up, sign-in by `sub`, unverified email, no silent merge, explicit linking, unlink protection |
+| `ServerAndChannelTests`, `MembershipTests` | Ownership, roles, channel rules; outsiders get 404 so existence does not leak |
+| `InviteTests` | Invite preview/join/revoke; **T06**: 12 users race for 3 uses → exactly 3 joins |
+| `ConcurrentSendTests` | **T01**: 100 writers through **two app instances** → seq 1..100, no gaps or duplicates; **T02**: 50 parallel retries of one command → one message, identical replies |
+| `MessagingApiTests` | Idempotent replay, **T03** key reuse → 409, keyset history, limits, access revocation |
+| `SendTransactionTests` | **T04** rollback leaves no message/event/command/counter; the naive `MAX(seq)+1` allocation collides |
 | `ModularityTests` | No module reaches into another module's internals; no cycles |
 | `OpenApiContractTests` | `contracts/openapi.yaml` matches the running API |
 

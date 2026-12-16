@@ -136,6 +136,85 @@ paths:
       summary: Rename a channel (owner or moderator)
       tags:
       - Channels
+  /api/v1/channels/{channelId}/messages:
+    get:
+      description: Omit `before` for the latest page; pass `nextBefore` from a page
+        to get older messages.
+      operationId: history
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: before
+        required: false
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+      - in: query
+        name: limit
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+          maximum: 100
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessagePage"
+          description: OK
+      summary: "History, oldest first, using keyset pagination by sequence"
+      tags:
+      - Messages
+    post:
+      description: "Retry with the same Idempotency-Key after a timeout: the original\
+        \ result is returned (200 with Idempotent-Replayed: true) and nothing is posted\
+        \ twice. Reusing a key for a different message returns 409."
+      operationId: send
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - description: "Client-generated UUID, stable across retries of one message"
+        in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendMessage"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageView"
+          description: Replay of an earlier request with the same key
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageView"
+          description: Created
+      summary: Send a message idempotently
+      tags:
+      - Messages
   /api/v1/invites/{token}:
     get:
       operationId: preview
@@ -724,6 +803,57 @@ components:
       - joinedAt
       - role
       - userId
+    MessagePage:
+      type: object
+      properties:
+        hasMore:
+          type: boolean
+        head:
+          type: string
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/MessageView"
+        nextBefore:
+          type: string
+      required:
+      - hasMore
+      - head
+      - messages
+      - nextBefore
+    MessageView:
+      type: object
+      properties:
+        authorId:
+          type: string
+          format: uuid
+        authorName:
+          type: string
+        body:
+          type: string
+        channelId:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        seq:
+          type: string
+        version:
+          type: integer
+          format: int32
+      required:
+      - authorId
+      - authorName
+      - body
+      - channelId
+      - createdAt
+      - id
+      - seq
+      - version
     ProviderResponse:
       type: object
       properties:
@@ -765,6 +895,15 @@ components:
           - MEMBER
       required:
       - role
+    SendMessage:
+      type: object
+      properties:
+        body:
+          type: string
+          maxLength: 16000
+          minLength: 0
+      required:
+      - body
     ServerDetail:
       type: object
       properties:

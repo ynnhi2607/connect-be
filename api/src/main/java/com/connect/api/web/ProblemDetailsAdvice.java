@@ -80,8 +80,24 @@ public class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
         if (body instanceof ProblemDetail problem && request instanceof NativeWebRequest nativeRequest
                 && nativeRequest.getNativeRequest() instanceof HttpServletRequest servletRequest) {
             problem.setProperty("requestId", RequestIdFilter.currentRequestId(servletRequest));
+            // Framework errors (missing header, type mismatch, 405, …) still get a stable code.
+            if (problem.getProperties() == null || !problem.getProperties().containsKey("code")) {
+                problem.setProperty("code", frameworkCode(status));
+            }
         }
         return super.createResponseEntity(body, headers, status, request);
+    }
+
+    private static String frameworkCode(HttpStatusCode status) {
+        return switch (status.value()) {
+            case 400 -> "bad_request";
+            case 404 -> "not_found";
+            case 405 -> "method_not_allowed";
+            case 406 -> "not_acceptable";
+            case 413 -> "payload_too_large";
+            case 415 -> "unsupported_media_type";
+            default -> status.is5xxServerError() ? "internal_error" : "request_failed";
+        };
     }
 
     private static ProblemDetail problem(HttpStatus status, String code, String detail, HttpServletRequest request) {
