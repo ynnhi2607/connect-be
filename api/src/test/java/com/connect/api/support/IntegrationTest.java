@@ -1,5 +1,7 @@
 package com.connect.api.support;
 
+import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -51,5 +53,19 @@ public abstract class IntegrationTest {
 
     protected static String uniqueEmail(String prefix) {
         return prefix + "-" + UUID.randomUUID() + "@example.com";
+    }
+
+    /** A freshly registered, signed-in user with their own cookie jar. */
+    protected record Session(TestBrowser browser, String userId, String displayName) {
+    }
+
+    protected Session signUp(String displayName) {
+        TestBrowser browser = browser().primeCsrf();
+        String id = browser.post("/api/v1/auth/register", Map.of(
+                        "email", uniqueEmail(displayName.toLowerCase(Locale.ROOT)),
+                        "displayName", displayName,
+                        "password", "correct horse"))
+                .assertStatus(201).json().get("id").asString();
+        return new Session(browser, id, displayName);
     }
 }
