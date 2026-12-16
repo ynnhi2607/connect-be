@@ -9,6 +9,8 @@ dependencies {
     api 'org.springframework.boot:spring-boot-starter-validation'
     api 'org.springframework.security:spring-security-crypto'
     api 'org.springframework.modulith:spring-modulith-starter-core'
+    // JSON for event payloads and stored command results (JSONB); not a web dependency.
+    implementation 'org.springframework.boot:spring-boot-starter-jackson'
 
     // Schema migrations ship with the domain they describe.
     implementation 'org.springframework.boot:spring-boot-starter-flyway'
