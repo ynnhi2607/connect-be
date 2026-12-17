@@ -136,6 +136,75 @@ paths:
       summary: Rename a channel (owner or moderator)
       tags:
       - Channels
+  /api/v1/channels/{channelId}/events:
+    get:
+      description: "Returns events with after < seq <= through (through defaults to,\
+        \ and is capped at, the current head). Continue from `nextAfter` while `hasMore`\
+        \ is true. The range is immutable and contiguous: clients never skip a missing\
+        \ sequence."
+      operationId: events
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: after
+        required: false
+        schema:
+          type: integer
+          format: int64
+          default: 0
+          minimum: 0
+      - in: query
+        name: through
+        required: false
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+      - in: query
+        name: limit
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 200
+          maximum: 200
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventPage"
+          description: OK
+      summary: Catch up on channel events in ascending order
+      tags:
+      - Events
+  /api/v1/channels/{channelId}/head:
+    get:
+      operationId: head
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Head"
+          description: OK
+      summary: The committed event head; clients poll it (15-30 s with jitter) to
+        detect lost events
+      tags:
+      - Events
   /api/v1/channels/{channelId}/messages:
     get:
       description: Omit `before` for the latest page; pass `nextBefore` from a page
@@ -758,6 +827,41 @@ paths:
       - Members
 components:
   schemas:
+    ChannelEventEnvelope:
+      type: object
+      properties:
+        actorId:
+          type: string
+          format: uuid
+        channelId:
+          type: string
+          format: uuid
+        eventId:
+          type: string
+          format: uuid
+        occurredAt:
+          type: string
+          format: date-time
+        payload:
+          type: object
+          additionalProperties: {}
+          description: Type-specific canonical state delta
+        schemaVersion:
+          type: integer
+          format: int32
+        seq:
+          type: string
+        type:
+          type: string
+      required:
+      - actorId
+      - channelId
+      - eventId
+      - occurredAt
+      - payload
+      - schemaVersion
+      - seq
+      - type
     ChannelName:
       type: object
       properties:
@@ -836,6 +940,31 @@ components:
       required:
       - headerName
       - token
+    EventPage:
+      type: object
+      properties:
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChannelEventEnvelope"
+        hasMore:
+          type: boolean
+        head:
+          type: string
+        nextAfter:
+          type: string
+      required:
+      - events
+      - hasMore
+      - head
+      - nextAfter
+    Head:
+      type: object
+      properties:
+        head:
+          type: string
+      required:
+      - head
     InvitePreview:
       type: object
       properties:

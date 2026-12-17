@@ -18,6 +18,7 @@ import org.testcontainers.utility.DockerImageName;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "app.security.frontend-url=" + IntegrationTest.FRONTEND,
+        "app.realtime.session-check-interval=500ms",
         "spring.security.oauth2.client.registration.google.client-id=connect-test",
         "spring.security.oauth2.client.registration.google.client-secret=test-secret",
         "spring.security.oauth2.client.registration.google.scope=openid,email,profile"

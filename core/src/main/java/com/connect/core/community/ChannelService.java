@@ -1,5 +1,6 @@
 package com.connect.core.community;
 
+import com.connect.core.community.dto.AccessRevoked;
 import com.connect.core.community.dto.ChannelView;
 import com.connect.core.community.exception.CommunityException;
 import com.connect.core.community.model.Channel;
@@ -9,6 +10,7 @@ import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,12 +20,15 @@ public class ChannelService {
     private final ChannelRepository channels;
     private final ServerRepository servers;
     private final ServerAccess access;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
-    public ChannelService(ChannelRepository channels, ServerRepository servers, ServerAccess access, Clock clock) {
+    public ChannelService(ChannelRepository channels, ServerRepository servers, ServerAccess access,
+            ApplicationEventPublisher events, Clock clock) {
         this.channels = channels;
         this.servers = servers;
         this.access = access;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -79,6 +84,7 @@ public class ChannelService {
             throw CommunityException.lastChannel();
         }
         channels.delete(channel);
+        events.publishEvent(new AccessRevoked.ChannelDeleted(channel.getServerId(), channelId));
     }
 
     /** Two concurrent creations with the same name: the unique constraint decides, the loser gets 409. */

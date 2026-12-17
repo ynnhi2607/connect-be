@@ -55,6 +55,14 @@ public class ReactionRepository {
                 .single();
     }
 
+    public long count(UUID messageId, String emoji) {
+        return jdbc.sql("select count(*) from reactions where message_id = :messageId and emoji = :emoji")
+                .param("messageId", messageId)
+                .param("emoji", emoji)
+                .query(Long.class)
+                .single();
+    }
+
     public int distinctEmojiCount(UUID messageId) {
         return jdbc.sql("select count(distinct emoji) from reactions where message_id = :messageId")
                 .param("messageId", messageId)

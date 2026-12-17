@@ -4,7 +4,7 @@ Spring Boot backend for Connect, a real-time community chat (servers, channels, 
 portfolio project with production practices: verified module boundaries, tests on real infrastructure,
 explicit invariants and architecture decision records.
 
-> Status: **phase 1 complete (community + messaging)**. See [docs/roadmap.md](docs/roadmap.md) for what is built and what is next.
+> Status: **phase 2 (realtime gateway)**. See [docs/roadmap.md](docs/roadmap.md) for what is built and what is next.
 
 ## Stack
 
@@ -51,6 +51,8 @@ Runs everything against real PostgreSQL, Redis and an OIDC provider in container
 | `ServerAndChannelTests`, `MembershipTests` | Ownership, roles, channel rules; outsiders get 404 so existence does not leak |
 | `InviteTests` | Invite preview/join/revoke; **T06**: 12 users race for 3 uses → exactly 3 joins |
 | `ConcurrentSendTests` | Through **two app instances**: **T01** 100 writers → seq 1..100, no gaps or duplicates; **T02** 50 parallel retries of one command → one message, identical replies; **T05** 10 edits of one version → exactly one wins; **T06** reaction storm → event-log replay equals the table |
+| `RealtimeGatewayTests` | WebSocket handshake (session + Origin), live events, **T11** reconnect catch-up, **T17** subscribe during writes leaves no gap, revocation, logout |
+| `ClientConnectionTests` | **T13** a stalled socket is closed for resync while producers never block and healthy sockets get everything |
 | `MessageMutationTests` | Edit with `If-Match` (428/409), no-op edits, author/moderator rules, tombstones, desired-state reactions, limits, replay |
 | `MessagingApiTests` | Idempotent replay, **T03** key reuse → 409, keyset history, limits, access revocation |
 | `SendTransactionTests` | **T04** rollback leaves no message/event/command/counter; the naive `MAX(seq)+1` allocation collides |
@@ -89,6 +91,7 @@ api/                                    Spring Boot application (HTTP)
     api/security/                       sessions, CSRF, Google OIDC, CurrentUser
     api/web/ api/config/                problem details, request ids, OpenAPI
 contracts/openapi.yaml                  published REST contract
+contracts/asyncapi.yaml                 realtime (WebSocket) protocol
 docs/                                   spec, roadmap, ADRs
 ```
 
@@ -98,6 +101,7 @@ docs/                                   spec, roadmap, ADRs
 - [ADR-0002](docs/adr/0002-postgresql.md) PostgreSQL instead of MySQL
 - [ADR-0003](docs/adr/0003-session-cookies.md) Server-side sessions instead of JWT in localStorage
 - [ADR-0004](docs/adr/0004-external-identity-linking.md) Google OIDC and account linking policy
+- [ADR-0005](docs/adr/0005-realtime-gateway.md) Native WebSocket gateway with log-based catch-up
 
 ## Docker image
 

@@ -101,6 +101,17 @@ public final class TestBrowser {
         return this;
     }
 
+    /** The Cookie header a browser would send to this origin (used for WebSocket handshakes). */
+    public String cookieHeader() {
+        return cookies.getCookieStore().getCookies().stream()
+                .map(cookie -> cookie.getName() + "=" + cookie.getValue())
+                .collect(java.util.stream.Collectors.joining("; "));
+    }
+
+    public String baseUrl() {
+        return baseUrl;
+    }
+
     public Optional<String> cookie(String name) {
         return cookies.getCookieStore().getCookies().stream()
                 .filter(cookie -> cookie.getName().equals(name))

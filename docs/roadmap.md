@@ -18,7 +18,7 @@ where the project deliberately deviates from the spec.
 |---|---|---|---|
 | 0 | Foundation: PostgreSQL + Flyway, Redis sessions, CSRF, Google OIDC, Problem Details, modules, Testcontainers, OpenAPI contract, CI | Clean clone builds; auth and OIDC tests green on real infrastructure | Done |
 | 1 | Servers, channels, roles, invites; idempotent transactional send; keyset history; edit/delete/reactions | T01–T06 | Done |
-| 2 | Native WebSocket gateway, snapshot + catch-up, bounded per-session queues | T11, T13, T17 | |
+| 2 | Native WebSocket gateway, snapshot + catch-up, bounded per-session queues | T11, T13, T17 | Done |
 | 3 | Transactional outbox, Kafka, Redis fan-out, two nodes, consumer inbox, `lite` profile | T07–T12 | |
 | 4 | Friends, blocks, DMs/group DMs, presence, typing, read state, notifications, rate limiting, revocation | T14, T15 | |
 | 5a | 1:1 calls with plain WebRTC (own signalling over the gateway, coturn) | Call across NATs; blocked users cannot call | |

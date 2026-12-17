@@ -1,5 +1,6 @@
 package com.connect.core.community;
 
+import com.connect.core.community.dto.AccessRevoked;
 import com.connect.core.community.dto.ChannelView;
 import com.connect.core.community.dto.ServerDetail;
 import com.connect.core.community.dto.ServerSummary;
@@ -14,6 +15,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,14 +28,16 @@ public class ServerService {
     private final ServerMemberRepository members;
     private final ChannelRepository channels;
     private final ServerAccess access;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     public ServerService(ServerRepository servers, ServerMemberRepository members, ChannelRepository channels,
-            ServerAccess access, Clock clock) {
+            ServerAccess access, ApplicationEventPublisher events, Clock clock) {
         this.servers = servers;
         this.members = members;
         this.channels = channels;
         this.access = access;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -71,6 +75,7 @@ public class ServerService {
     public void delete(UUID actorId, UUID serverId) {
         access.requireOwner(serverId, actorId);
         servers.deleteById(serverId);
+        events.publishEvent(new AccessRevoked.ServerDeleted(serverId));
     }
 
     @Transactional
@@ -80,6 +85,7 @@ public class ServerService {
             throw CommunityException.ownerCannotLeave();
         }
         members.delete(member);
+        events.publishEvent(new AccessRevoked.MemberRemoved(serverId, actorId));
     }
 
     private ServerDetail detail(Server server, ServerRole myRole) {

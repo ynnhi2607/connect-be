@@ -123,8 +123,11 @@ public class MessageMutationService {
                         changed = reactions.remove(messageId, actorId, emoji);
                     }
                     if (changed) {
+                        // Canonical state, not just a delta: clients set the count instead of adding to it,
+                        // so mixing REST snapshots with events in sequence order cannot double count.
+                        long count = reactions.count(messageId, emoji);
                         commands.appendEvent(channelId, present ? "reaction.added" : "reaction.removed", actorId,
-                                seq -> Map.of("messageId", messageId, "emoji", emoji, "userId", actorId));
+                                seq -> Map.of("messageId", messageId, "emoji", emoji, "userId", actorId, "count", count));
                     }
                     return views.of(row, actorId);
                 });

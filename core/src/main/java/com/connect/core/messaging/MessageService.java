@@ -57,11 +57,14 @@ public class MessageService {
                 MessageView.class, lock -> {
                     UUID messageId = Uuids.v7(clock);
                     Instant now = clock.instant();
+                    String authorName = views.displayName(actorId);
                     long seq = commands.appendEvent(channelId, "message.created", actorId, allocated -> Map.of(
                             "messageId", messageId,
+                            "authorName", authorName,
                             "body", body,
                             "createdSeq", Long.toString(allocated),
-                            "version", 1));
+                            "version", 1,
+                            "createdAt", now.toString()));
                     MessageRow row = MessageRow.created(messageId, channelId, actorId, seq, body, now);
                     messages.insert(row);
                     return views.of(row, actorId);
