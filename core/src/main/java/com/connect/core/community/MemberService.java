@@ -1,5 +1,6 @@
 package com.connect.core.community;
 
+import com.connect.core.community.dto.AccessRevoked;
 import com.connect.core.community.dto.MemberView;
 import com.connect.core.community.exception.CommunityException;
 import com.connect.core.community.model.ServerMember;
@@ -10,6 +11,7 @@ import com.connect.core.identity.dto.UserSummary;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,11 +23,14 @@ public class MemberService {
     private final ServerMemberRepository members;
     private final ServerAccess access;
     private final AccountService accounts;
+    private final ApplicationEventPublisher events;
 
-    public MemberService(ServerMemberRepository members, ServerAccess access, AccountService accounts) {
+    public MemberService(ServerMemberRepository members, ServerAccess access, AccountService accounts,
+            ApplicationEventPublisher events) {
         this.members = members;
         this.access = access;
         this.accounts = accounts;
+        this.events = events;
     }
 
     @Transactional(readOnly = true)
@@ -65,6 +70,7 @@ public class MemberService {
             throw CommunityException.insufficientRole();
         }
         members.delete(target);
+        events.publishEvent(new AccessRevoked.MemberRemoved(serverId, targetUserId));
     }
 
     private static MemberView view(ServerMember member, Map<UUID, UserSummary> users) {

@@ -25,6 +25,11 @@ class MessageViews {
         this.reactions = reactions;
     }
 
+    String displayName(UUID userId) {
+        UserSummary user = accounts.summaries(List.of(userId)).get(userId);
+        return user == null ? UNKNOWN_USER : user.displayName();
+    }
+
     MessageView of(MessageRow row, UUID viewerId) {
         return of(List.of(row), viewerId).getFirst();
     }

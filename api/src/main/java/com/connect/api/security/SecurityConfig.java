@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -57,7 +58,8 @@ class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http, AppSecurityProperties properties,
             CsrfTokenRepository csrfTokenRepository, SecurityContextRepository securityContextRepository,
             ObjectProvider<ClientRegistrationRepository> clientRegistrations, AppOidcUserService oidcUserService,
-            @Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver) throws Exception {
+            @Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver,
+            ApplicationEventPublisher events) throws Exception {
         http
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(csrfTokenRepository)
@@ -81,6 +83,13 @@ class SecurityConfig {
                                 exceptionResolver.resolveException(request, response, null, ex)))
                 .logout(logout -> logout
                         .logoutUrl("/api/v1/auth/logout")
+                        // Before the session is invalidated: lets the realtime gateway close its sockets.
+                        .addLogoutHandler((request, response, authentication) -> {
+                            var session = request.getSession(false);
+                            if (session != null) {
+                                events.publishEvent(new HttpSessionEnded(session.getId()));
+                            }
+                        })
                         .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)))
                 .formLogin(form -> form.disable())
                 .httpBasic(basic -> basic.disable());

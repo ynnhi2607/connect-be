@@ -2,6 +2,8 @@ package com.connect.core.messaging;
 
 import com.connect.core.community.ChannelSequencer;
 import com.connect.core.community.ChannelSequencer.AppendLock;
+import com.connect.core.messaging.dto.ChannelEventCommitted;
+import com.connect.core.messaging.dto.ChannelEventEnvelope;
 import com.connect.core.messaging.exception.MessagingException;
 import com.connect.core.messaging.model.StoredCommand;
 import com.connect.core.messaging.repository.ChannelEventRepository;
@@ -11,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -19,10 +22,12 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
 import java.util.function.LongFunction;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -45,19 +50,25 @@ class ChannelCommands {
     record Outcome<T>(T result, boolean replayed) {
     }
 
+    private static final TypeReference<Map<String, Object>> PAYLOAD = new TypeReference<>() {
+    };
+
     private final ChannelSequencer sequencer;
     private final CommandRepository commands;
     private final ChannelEventRepository events;
     private final TransactionTemplate transaction;
+    private final ApplicationEventPublisher publisher;
     private final JsonMapper json;
     private final Clock clock;
 
     ChannelCommands(ChannelSequencer sequencer, CommandRepository commands, ChannelEventRepository events,
-            PlatformTransactionManager transactionManager, JsonMapper json, Clock clock) {
+            PlatformTransactionManager transactionManager, ApplicationEventPublisher publisher, JsonMapper json,
+            Clock clock) {
         this.sequencer = sequencer;
         this.commands = commands;
         this.events = events;
         this.transaction = new TransactionTemplate(transactionManager);
+        this.publisher = publisher;
         this.json = json;
         this.clock = clock;
     }
@@ -99,8 +110,14 @@ class ChannelCommands {
      */
     long appendEvent(UUID channelId, String type, UUID actorId, LongFunction<Map<String, Object>> payload) {
         long seq = sequencer.next(channelId);
-        events.insert(channelId, seq, Uuids.v7(clock), type, actorId, json.writeValueAsString(payload.apply(seq)),
-                clock.instant());
+        UUID eventId = Uuids.v7(clock);
+        Instant now = clock.instant();
+        String payloadJson = json.writeValueAsString(payload.apply(seq));
+        events.insert(channelId, seq, eventId, type, actorId, payloadJson, now);
+        // Announced only after commit (listeners use AFTER_COMMIT); the JSON round trip makes the live
+        // payload identical to what catch-up later reads from the log.
+        publisher.publishEvent(new ChannelEventCommitted(new ChannelEventEnvelope(ChannelEventEnvelope.SCHEMA_VERSION,
+                eventId, channelId, Long.toString(seq), type, actorId, now, json.readValue(payloadJson, PAYLOAD))));
         return seq;
     }
 
