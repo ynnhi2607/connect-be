@@ -4,6 +4,7 @@ plugins {
 
 dependencies {
     implementation project(':core')
+    implementation project(':stream')
     developmentOnly platform(libs.spring.boot.bom)
 
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
@@ -23,6 +24,8 @@ dependencies {
     testImplementation 'org.springframework.boot:spring-boot-testcontainers'
     testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
     testImplementation 'org.testcontainers:testcontainers-postgresql'
+    testImplementation 'org.testcontainers:testcontainers-kafka'
+    testImplementation 'org.awaitility:awaitility'
 }
 
 def contract = rootProject.file('contracts/openapi.yaml')

@@ -1,6 +1,7 @@
 # ADR-0005: Native WebSocket gateway with log-based catch-up
 
-- Status: accepted
+- Status: accepted; the in-process "announce after commit" hop is superseded by
+  [ADR-0006](0006-outbox-kafka-fanout.md) (outbox, Kafka, Redis fan-out). Everything else stands.
 - Date: 2026-12-17
 
 ## Context

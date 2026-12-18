@@ -6,10 +6,12 @@ WORKDIR /workspace
 COPY gradlew settings.gradle build.gradle ./
 COPY gradle ./gradle
 COPY core/build.gradle ./core/
+COPY stream/build.gradle ./stream/
 COPY api/build.gradle ./api/
 RUN --mount=type=cache,target=/root/.gradle ./gradlew :api:dependencies --no-daemon -q > /dev/null
 
 COPY core/src ./core/src
+COPY stream/src ./stream/src
 COPY api/src ./api/src
 RUN --mount=type=cache,target=/root/.gradle ./gradlew :api:bootJar --no-daemon -x test \
     && java -Djarmode=tools -jar api/build/libs/app.jar extract --layers --launcher --destination /workspace/extracted

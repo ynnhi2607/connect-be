@@ -49,7 +49,9 @@ class ConcurrentSendTests extends IntegrationTest {
     @BeforeEach
     void startSecondNode() {
         if (nodeB == null) {
-            nodeB = SecondNode.start(postgres, redis);
+            // Configured like production (lite profile, no Kafka beans at all).
+            nodeB = SecondNode.start(postgres, redis, "--app.stream.transport=redis",
+                    "--spring.autoconfigure.exclude=org.springframework.boot.kafka.autoconfigure.KafkaAutoConfiguration");
         }
     }
 
@@ -95,6 +97,12 @@ class ConcurrentSendTests extends IntegrationTest {
         assertThat(count("select count(*) from channel_events where channel_id = ?", channelId)).isEqualTo(total);
         assertThat(count("select event_head from channels where id = ?", channelId)).isEqualTo(total);
         assertThat(count("select count(*) from commands where channel_id = ?", channelId)).isEqualTo(total);
+        assertThat(count("select count(*) from outbox where channel_id = ?", channelId))
+                .as("one outbox row per event, written in the same transaction").isEqualTo(total);
+        assertThat(jdbc.sql("select seq from outbox where channel_id = ? order by id")
+                .param(UUID.fromString(channelId)).query(Long.class).list())
+                .as("outbox id order follows commit order within the channel")
+                .containsExactlyElementsOf(LongStream.rangeClosed(1, total).boxed().toList());
     }
 
     /** T02: 50 parallel retries of one command across both nodes produce one message and one event. */

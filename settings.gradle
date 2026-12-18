@@ -1,5 +1,6 @@
 rootProject.name = 'connect-be'
 
 // core: domain and use cases per feature, no web dependencies (enforced by the build).
+// stream: outbox relay, Kafka/Redis transports and stream consumers (no web).
 // api:  Spring Boot app exposing core over HTTP (controllers, security, error mapping).
-include 'core', 'api'
+include 'core', 'stream', 'api'

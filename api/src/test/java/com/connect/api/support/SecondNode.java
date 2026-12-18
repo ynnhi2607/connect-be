@@ -1,6 +1,8 @@
 package com.connect.api.support;
 
 import com.connect.ConnectApplication;
+import java.util.ArrayList;
+import java.util.List;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.testcontainers.containers.GenericContainer;
@@ -18,8 +20,9 @@ public final class SecondNode implements AutoCloseable {
         this.context = context;
     }
 
-    public static SecondNode start(PostgreSQLContainer postgres, GenericContainer<?> redis) {
-        ConfigurableApplicationContext context = new SpringApplicationBuilder(ConnectApplication.class).run(
+    /** @param extraArgs additional {@code --key=value} arguments, e.g. the stream transport */
+    public static SecondNode start(PostgreSQLContainer postgres, GenericContainer<?> redis, String... extraArgs) {
+        List<String> args = new ArrayList<>(List.of(
                 "--server.port=0",
                 "--spring.main.banner-mode=off",
                 "--spring.datasource.url=" + postgres.getJdbcUrl(),
@@ -31,7 +34,10 @@ public final class SecondNode implements AutoCloseable {
                 "--spring.security.oauth2.client.registration.google.client-id=connect-test",
                 "--spring.security.oauth2.client.registration.google.client-secret=test-secret",
                 "--spring.security.oauth2.client.registration.google.scope=openid,email,profile",
-                "--spring.security.oauth2.client.provider.google.issuer-uri=" + IntegrationTest.issuerUri());
+                "--spring.security.oauth2.client.provider.google.issuer-uri=" + IntegrationTest.issuerUri()));
+        args.addAll(List.of(extraArgs));
+        ConfigurableApplicationContext context = new SpringApplicationBuilder(ConnectApplication.class)
+                .run(args.toArray(String[]::new));
         return new SecondNode(context);
     }
 

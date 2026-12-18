@@ -51,6 +51,8 @@ class SendTransactionTests extends IntegrationTest {
         assertThat(count("select count(*) from messages where channel_id = ?", channelId)).isZero();
         assertThat(count("select count(*) from channel_events where channel_id = ?", channelId)).isZero();
         assertThat(count("select count(*) from commands where channel_id = ?", channelId)).isZero();
+        assertThat(count("select count(*) from outbox where channel_id = ?", channelId))
+                .as("no outbox row, so nothing is ever published for it").isZero();
         assertThat(count("select event_head from channels where id = ?", channelId))
                 .as("a transactional counter rolls back, unlike a database SEQUENCE").isZero();
 

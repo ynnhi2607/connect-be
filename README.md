@@ -4,13 +4,34 @@ Spring Boot backend for Connect, a real-time community chat (servers, channels, 
 portfolio project with production practices: verified module boundaries, tests on real infrastructure,
 explicit invariants and architecture decision records.
 
-> Status: **phase 2 (realtime gateway)**. See [docs/roadmap.md](docs/roadmap.md) for what is built and what is next.
+> Status: **phase 3 (event streaming)**. See [docs/roadmap.md](docs/roadmap.md) for what is built and what is next.
 
 ## Stack
 
 Java 21 · Spring Boot 4.2 · Spring Security 7 (sessions + OIDC) · Spring Session Redis ·
-Spring Data JPA · PostgreSQL 18 · Flyway · Spring Modulith · springdoc-openapi ·
-JUnit 5 · Testcontainers
+Spring Data JPA · PostgreSQL 18 · Flyway · Apache Kafka 4 (Spring Kafka) · Redis Pub/Sub ·
+Spring Modulith · springdoc-openapi · JUnit 5 · Testcontainers
+
+## How an event travels
+
+```mermaid
+flowchart LR
+  C[Client] -->|POST /messages| A[API node]
+  A -->|one transaction: message, event, outbox row, NOTIFY| P[(PostgreSQL)]
+  P -->|LISTEN / scan by id| R[Outbox relay<br/>leader via advisory lock]
+  R -->|key = channelId| K[(Kafka<br/>relay.channel-events.v1)]
+  K --> F[relay-fanout group]
+  K --> X[relay-activity group<br/>+ consumer inbox]
+  F -->|relay:live:channelId| D[(Redis Pub/Sub)]
+  D --> G1[Gateway node A] --> W1[WebSockets]
+  D --> G2[Gateway node B] --> W2[WebSockets]
+  W1 -. missed something? .-> E[GET /events, /head]
+  E -. catch-up from the log .-> P
+```
+
+PostgreSQL is the source of truth; Kafka is the durable transport; Redis is a best-effort accelerator.
+Production (one 1 GB VM) runs the **lite** profile: the relay hands events to the same consumers
+in-process instead of Kafka ([ADR-0006](docs/adr/0006-outbox-kafka-fanout.md)).
 
 ## Run locally
 
@@ -23,6 +44,18 @@ Requirements: JDK 21 and Docker.
 `bootRun` starts PostgreSQL and Redis from [compose.yaml](compose.yaml) and connects to them
 automatically. The API listens on `http://localhost:8080`, Swagger UI on
 `http://localhost:8080/swagger-ui.html`.
+
+### Full profile: two nodes and Kafka
+
+```bash
+docker compose -f compose.full.yaml up --build
+```
+
+Two gateway nodes behind an Nginx load balancer on `http://localhost:8080`, one worker (relay and
+consumer groups), Kafka, PostgreSQL and Redis. Run the frontend with `npm run dev`, open two browsers
+and chat: sockets land on different nodes and still receive every event. Fault lab:
+`docker compose -f compose.full.yaml pause kafka` (sends still succeed, the outbox grows), then
+`unpause kafka` (it drains in order).
 
 ### Google sign-in (optional)
 
@@ -41,7 +74,7 @@ automatically. The API listens on `http://localhost:8080`, Swagger UI on
 ./gradlew build
 ```
 
-Runs everything against real PostgreSQL, Redis and an OIDC provider in containers (Docker required):
+Runs everything against real PostgreSQL, Redis, Kafka and an OIDC provider in containers (Docker required):
 
 | Suite | What it proves |
 |---|---|
@@ -53,9 +86,11 @@ Runs everything against real PostgreSQL, Redis and an OIDC provider in container
 | `ConcurrentSendTests` | Through **two app instances**: **T01** 100 writers → seq 1..100, no gaps or duplicates; **T02** 50 parallel retries of one command → one message, identical replies; **T05** 10 edits of one version → exactly one wins; **T06** reaction storm → event-log replay equals the table |
 | `RealtimeGatewayTests` | WebSocket handshake (session + Origin), live events, **T11** reconnect catch-up, **T17** subscribe during writes leaves no gap, revocation, logout |
 | `ClientConnectionTests` | **T13** a stalled socket is closed for resync while producers never block and healthy sockets get everything |
+| `KafkaStreamTests` | Full profile on a real broker: **T07** broker paused → sends still commit, outbox grows, drains in order after recovery; **T08** relay crash after the broker ack → duplicate on Kafka, single effect; **T09** consumer crash before the offset commit → redelivery is a no-op (inbox); **T10** subscribers on two nodes both receive the event |
+| `LiteStreamTests` | Production profile: relay drains the outbox into every consumer; T08 in-process; **T12** a lost final Pub/Sub event is revealed by the head and repaired from the log; live frames equal logged events |
 | `MessageMutationTests` | Edit with `If-Match` (428/409), no-op edits, author/moderator rules, tombstones, desired-state reactions, limits, replay |
 | `MessagingApiTests` | Idempotent replay, **T03** key reuse → 409, keyset history, limits, access revocation |
-| `SendTransactionTests` | **T04** rollback leaves no message/event/command/counter; the naive `MAX(seq)+1` allocation collides |
+| `SendTransactionTests` | **T04** rollback leaves no message/event/command/outbox row/counter; the naive `MAX(seq)+1` allocation collides |
 | `ModularityTests` | No module reaches into another module's internals; no cycles |
 | `OpenApiContractTests` | `contracts/openapi.yaml` matches the running API |
 
@@ -82,14 +117,19 @@ core/                                   business logic, no web dependencies
       AccountService, ExternalIdentityService   public API
       dto/ exception/                   shared with other modules and api
       model/ repository/                internal
+    community/ messaging/               servers, channels, messages, event log, outbox
+    activity/                           read model built from the stream (consumer inbox)
     shared/                             error model, clock (open module)
   src/main/resources/db/migration/      Flyway migrations
+stream/                                 outbox relay, Kafka/direct transports, consumers (no web)
 api/                                    Spring Boot application (HTTP)
   src/main/java/com/connect/
     ConnectApplication
     api/identity/                       controllers per feature
     api/security/                       sessions, CSRF, Google OIDC, CurrentUser
+    api/realtime/                       WebSocket gateway, Redis fan-out subscriber
     api/web/ api/config/                problem details, request ids, OpenAPI
+compose.yaml / compose.full.yaml        local dependencies / full two-node stack with Kafka
 contracts/openapi.yaml                  published REST contract
 contracts/asyncapi.yaml                 realtime (WebSocket) protocol
 docs/                                   spec, roadmap, ADRs
@@ -102,6 +142,7 @@ docs/                                   spec, roadmap, ADRs
 - [ADR-0003](docs/adr/0003-session-cookies.md) Server-side sessions instead of JWT in localStorage
 - [ADR-0004](docs/adr/0004-external-identity-linking.md) Google OIDC and account linking policy
 - [ADR-0005](docs/adr/0005-realtime-gateway.md) Native WebSocket gateway with log-based catch-up
+- [ADR-0006](docs/adr/0006-outbox-kafka-fanout.md) Transactional outbox, Kafka consumer groups, Redis fan-out, lite profile
 
 ## Docker image
 

@@ -1,0 +1,24 @@
+package com.connect.stream;
+
+import java.util.UUID;
+
+/**
+ * Redis Pub/Sub channel names shared by the fan-out consumer (publisher) and the gateways
+ * (subscribers). Pub/Sub is a volatile accelerator: messages can be lost or duplicated and clients
+ * repair from the event log.
+ */
+public final class LiveChannels {
+
+    /** One channel per chat channel: {@code relay:live:{channelId}}, carrying the event JSON. */
+    public static final String LIVE_PREFIX = "relay:live:";
+    public static final String LIVE_PATTERN = LIVE_PREFIX + "*";
+    /** Gateway control messages (access revocations) broadcast to every node. */
+    public static final String CONTROL = "relay:control";
+
+    private LiveChannels() {
+    }
+
+    public static String live(UUID channelId) {
+        return LIVE_PREFIX + channelId;
+    }
+}

@@ -17,6 +17,12 @@ public class TestcontainersConfiguration {
         return new PostgreSQLContainer(DockerImageName.parse("postgres:18-alpine"));
     }
 
+    /** Replaces the no-op stream faults; inert until a test arms it for its own channel. */
+    @Bean
+    ArmedFaults streamFaults() {
+        return new ArmedFaults();
+    }
+
     @Bean
     @ServiceConnection(name = "redis")
     GenericContainer<?> redis() {
