@@ -2,33 +2,58 @@ package com.connect.api.realtime;
 
 import com.connect.api.security.HttpSessionEnded;
 import com.connect.core.community.dto.AccessRevoked;
-import com.connect.core.messaging.dto.ChannelEventCommitted;
+import com.connect.stream.LiveChannels;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Bridges committed domain changes to local sockets. Runs after commit, so nothing that rolled back is
- * ever announced, and only enqueues (non-blocking). Phase 3 replaces the in-process hop with the
- * transactional outbox, Kafka and Redis fan-out so events also reach sockets on other nodes.
+ * Propagates access changes to the gateways. A revocation committed on one node must close
+ * subscriptions on every node, so it is broadcast on {@code relay:control} after commit and applied by
+ * {@link LiveEventSubscriber} on each node (this one included). If Redis is unavailable it is at least
+ * applied locally; sockets elsewhere then lose access at their next subscribe or catch-up, which are
+ * authorised against the database. Channel events themselves travel through the outbox, not through here.
  */
 @Component
 class RealtimeRelay {
 
+    private static final Logger log = LoggerFactory.getLogger(RealtimeRelay.class);
+
     private final ConnectionRegistry registry;
+    private final StringRedisTemplate redis;
+    private final JsonMapper json;
 
-    RealtimeRelay(ConnectionRegistry registry) {
+    RealtimeRelay(ConnectionRegistry registry, StringRedisTemplate redis, JsonMapper json) {
         this.registry = registry;
-    }
-
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    void on(ChannelEventCommitted committed) {
-        registry.deliver(committed.event().channelId(), Frame.durable(Frames.event(committed.event())));
+        this.redis = redis;
+        this.json = json;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     void on(AccessRevoked revoked) {
+        try {
+            redis.convertAndSend(LiveChannels.CONTROL, json.writeValueAsString(toMessage(revoked)));
+        } catch (RuntimeException unavailable) {
+            log.warn("Could not broadcast {}; applying it on this node only", revoked, unavailable);
+            apply(registry, revoked);
+        }
+    }
+
+    @EventListener
+    void on(HttpSessionEnded ended) {
+        // Local sockets close now; sockets of this session on other nodes close at their periodic
+        // session check (the session no longer exists in Redis).
+        registry.closeHttpSession(ended.sessionId());
+    }
+
+    static void apply(ConnectionRegistry registry, AccessRevoked revoked) {
         switch (revoked) {
             case AccessRevoked.MemberRemoved removed ->
                     registry.revokeMember(removed.serverId(), removed.userId(), "access_revoked");
@@ -37,8 +62,24 @@ class RealtimeRelay {
         }
     }
 
-    @EventListener
-    void on(HttpSessionEnded ended) {
-        registry.closeHttpSession(ended.sessionId());
+    static Map<String, Object> toMessage(AccessRevoked revoked) {
+        Map<String, Object> message = new LinkedHashMap<>();
+        switch (revoked) {
+            case AccessRevoked.MemberRemoved removed -> {
+                message.put("kind", "member_removed");
+                message.put("serverId", removed.serverId());
+                message.put("userId", removed.userId());
+            }
+            case AccessRevoked.ServerDeleted deleted -> {
+                message.put("kind", "server_deleted");
+                message.put("serverId", deleted.serverId());
+            }
+            case AccessRevoked.ChannelDeleted deleted -> {
+                message.put("kind", "channel_deleted");
+                message.put("serverId", deleted.serverId());
+                message.put("channelId", deleted.channelId());
+            }
+        }
+        return message;
     }
 }

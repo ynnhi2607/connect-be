@@ -1,6 +1,5 @@
 package com.connect.api.realtime;
 
-import com.connect.core.messaging.dto.ChannelEventEnvelope;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -14,8 +13,9 @@ final class Frames {
     private Frames() {
     }
 
-    static String event(ChannelEventEnvelope event) {
-        return write(Map.of("type", "event", "event", event));
+    /** Wraps an event already serialised as JSON (as it arrives from the stream); no re-serialisation. */
+    static String event(String eventJson) {
+        return "{\"type\":\"event\",\"event\":" + eventJson + "}";
     }
 
     static String subscribed(UUID channelId, long head) {

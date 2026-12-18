@@ -2,12 +2,11 @@ package com.connect.core.messaging;
 
 import com.connect.core.community.ChannelSequencer;
 import com.connect.core.community.ChannelSequencer.AppendLock;
-import com.connect.core.messaging.dto.ChannelEventCommitted;
-import com.connect.core.messaging.dto.ChannelEventEnvelope;
 import com.connect.core.messaging.exception.MessagingException;
 import com.connect.core.messaging.model.StoredCommand;
 import com.connect.core.messaging.repository.ChannelEventRepository;
 import com.connect.core.messaging.repository.CommandRepository;
+import com.connect.core.messaging.repository.OutboxRepository;
 import com.connect.core.shared.id.Uuids;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -22,12 +21,10 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
 import java.util.function.LongFunction;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -38,7 +35,8 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>membership share lock, then channel row lock ({@link ChannelSequencer#lockForAppend});
  *   <li>idempotency check: a stored result for the same request is replayed, a different request under
  *       the same id is rejected;
- *   <li>the action, which appends zero (no-op) or one event through {@link #appendEvent};
+ *   <li>the action, which appends zero (no-op) or one event (plus its outbox row) through
+ *       {@link #appendEvent};
  *   <li>the result is stored as the canonical answer for this command id.
  * </ol>
  */
@@ -50,25 +48,21 @@ class ChannelCommands {
     record Outcome<T>(T result, boolean replayed) {
     }
 
-    private static final TypeReference<Map<String, Object>> PAYLOAD = new TypeReference<>() {
-    };
-
     private final ChannelSequencer sequencer;
     private final CommandRepository commands;
     private final ChannelEventRepository events;
+    private final OutboxRepository outbox;
     private final TransactionTemplate transaction;
-    private final ApplicationEventPublisher publisher;
     private final JsonMapper json;
     private final Clock clock;
 
     ChannelCommands(ChannelSequencer sequencer, CommandRepository commands, ChannelEventRepository events,
-            PlatformTransactionManager transactionManager, ApplicationEventPublisher publisher, JsonMapper json,
-            Clock clock) {
+            OutboxRepository outbox, PlatformTransactionManager transactionManager, JsonMapper json, Clock clock) {
         this.sequencer = sequencer;
         this.commands = commands;
         this.events = events;
+        this.outbox = outbox;
         this.transaction = new TransactionTemplate(transactionManager);
-        this.publisher = publisher;
         this.json = json;
         this.clock = clock;
     }
@@ -103,8 +97,10 @@ class ChannelCommands {
     }
 
     /**
-     * Allocates the next channel sequence and records the event. Only callable from within
-     * {@link #execute}, i.e. while the channel lock is held.
+     * Allocates the next channel sequence, records the event and its outbox row. Only callable from
+     * within {@link #execute}, i.e. while the channel lock is held: that lock makes outbox ids of one
+     * channel follow commit order, which the relay relies on. Nothing is sent to any broker here (no
+     * dual write); the relay publishes the row after commit.
      *
      * @return the allocated sequence
      */
@@ -114,10 +110,7 @@ class ChannelCommands {
         Instant now = clock.instant();
         String payloadJson = json.writeValueAsString(payload.apply(seq));
         events.insert(channelId, seq, eventId, type, actorId, payloadJson, now);
-        // Announced only after commit (listeners use AFTER_COMMIT); the JSON round trip makes the live
-        // payload identical to what catch-up later reads from the log.
-        publisher.publishEvent(new ChannelEventCommitted(new ChannelEventEnvelope(ChannelEventEnvelope.SCHEMA_VERSION,
-                eventId, channelId, Long.toString(seq), type, actorId, now, json.readValue(payloadJson, PAYLOAD))));
+        outbox.insert(eventId, channelId, seq);
         return seq;
     }
 
