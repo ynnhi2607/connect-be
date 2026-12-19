@@ -42,6 +42,13 @@ channels:
       unsubscribed: { $ref: '#/components/messages/unsubscribed' }
       error: { $ref: '#/components/messages/error' }
       pong: { $ref: '#/components/messages/pong' }
+      watch: { $ref: '#/components/messages/watch' }
+      typingSend: { $ref: '#/components/messages/typingSend' }
+      watching: { $ref: '#/components/messages/watching' }
+      presence: { $ref: '#/components/messages/presence' }
+      typing: { $ref: '#/components/messages/typing' }
+      activity: { $ref: '#/components/messages/activity' }
+      hint: { $ref: '#/components/messages/hint' }
 operations:
   clientSends:
     action: receive
@@ -50,6 +57,8 @@ operations:
       - $ref: '#/channels/gateway/messages/subscribe'
       - $ref: '#/channels/gateway/messages/unsubscribe'
       - $ref: '#/channels/gateway/messages/ping'
+      - $ref: '#/channels/gateway/messages/watch'
+      - $ref: '#/channels/gateway/messages/typingSend'
   serverSends:
     action: send
     channel: { $ref: '#/channels/gateway' }
@@ -59,8 +68,83 @@ operations:
       - $ref: '#/channels/gateway/messages/unsubscribed'
       - $ref: '#/channels/gateway/messages/error'
       - $ref: '#/channels/gateway/messages/pong'
+      - $ref: '#/channels/gateway/messages/watching'
+      - $ref: '#/channels/gateway/messages/presence'
+      - $ref: '#/channels/gateway/messages/typing'
+      - $ref: '#/channels/gateway/messages/activity'
+      - $ref: '#/channels/gateway/messages/hint'
 components:
   messages:
+    watch:
+      summary: >-
+        Replace what this socket watches: servers (channel activity) and people (presence), at most 200
+        each. Servers the user is not in and people they may not see are dropped. Re-send after reconnecting.
+      payload:
+        type: object
+        required: [type]
+        properties:
+          type: { const: watch }
+          servers: { type: array, items: { type: string, format: uuid } }
+          users: { type: array, items: { type: string, format: uuid } }
+    typingSend:
+      summary: The user is typing in a subscribed channel (ephemeral; throttled to one per 2 s)
+      payload:
+        type: object
+        required: [type, channelId]
+        properties:
+          type: { const: typing }
+          channelId: { type: string, format: uuid }
+    watching:
+      summary: Reply to watch, with the accepted servers and the current presence of accepted people
+      payload:
+        type: object
+        required: [type, servers, presence]
+        properties:
+          type: { const: watching }
+          servers: { type: array, items: { type: string, format: uuid } }
+          presence:
+            type: array
+            items:
+              type: object
+              properties:
+                userId: { type: string, format: uuid }
+                status: { enum: [online, offline] }
+    presence:
+      summary: A watched person came online or went offline (ephemeral, may be repeated)
+      payload:
+        type: object
+        required: [type, userId, status]
+        properties:
+          type: { const: presence }
+          userId: { type: string, format: uuid }
+          status: { enum: [online, offline] }
+    typing:
+      summary: Someone else is typing in a subscribed channel; hide it after about 6 s without another
+      payload:
+        type: object
+        required: [type, channelId, userId, displayName]
+        properties:
+          type: { const: typing }
+          channelId: { type: string, format: uuid }
+          userId: { type: string, format: uuid }
+          displayName: { type: string }
+    activity:
+      summary: A channel of a watched server got a new message; refetch unread counts (ephemeral)
+      payload:
+        type: object
+        required: [type, serverId, channelId]
+        properties:
+          type: { const: activity }
+          serverId: { type: string, format: uuid }
+          channelId: { type: string, format: uuid }
+    hint:
+      summary: Something the user sees changed; refetch it over REST (ephemeral, carries no state)
+      payload:
+        type: object
+        required: [type, topic]
+        properties:
+          type: { const: hint }
+          topic: { enum: [relationships, dms, unread, notifications] }
     subscribe:
       summary: Start receiving events of a channel (at most 50 per socket)
       payload:

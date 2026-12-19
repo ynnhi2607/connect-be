@@ -435,6 +435,33 @@ paths:
       summary: "Add your reaction (desired state: adding twice is a no-op)"
       tags:
       - Messages
+  /api/v1/channels/{channelId}/read-state:
+    put:
+      operationId: markRead
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReadStateUpdate"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadStateView"
+          description: OK
+      summary: Mark a channel read up to a sequence. Only moves forward and is capped
+        at the channel head; the response is the resulting position
+      tags:
+      - Read state and notifications
   /api/v1/dms:
     get:
       operationId: list_3
@@ -671,6 +698,44 @@ paths:
         to authorizationUrl
       tags:
       - Me
+  /api/v1/me/notifications:
+    get:
+      operationId: notifications
+      parameters:
+      - in: query
+        name: before
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: limit
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 20
+          maximum: 50
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationPage"
+          description: OK
+      summary: "Mentions of the caller, newest first (keyset pagination with before)"
+      tags:
+      - Read state and notifications
+  /api/v1/me/notifications/read:
+    post:
+      operationId: markAllRead
+      responses:
+        "204":
+          description: No Content
+      summary: Mark every notification read
+      tags:
+      - Read state and notifications
   /api/v1/me/servers/{serverId}:
     delete:
       operationId: leave
@@ -687,6 +752,21 @@ paths:
       summary: Leave a server (not allowed for the owner)
       tags:
       - Servers
+  /api/v1/me/unread:
+    get:
+      operationId: unread
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/UnreadView"
+          description: OK
+      summary: Channels and direct messages with unread messages or mentions
+      tags:
+      - Read state and notifications
   /api/v1/me/username:
     put:
       operationId: changeUsername
@@ -1487,6 +1567,69 @@ components:
       - reactions
       - seq
       - version
+    NotificationPage:
+      type: object
+      properties:
+        hasMore:
+          type: boolean
+        nextBefore:
+          type:
+          - string
+          - "null"
+          format: uuid
+          description: Cursor for the next page
+        notifications:
+          type: array
+          items:
+            $ref: "#/components/schemas/NotificationView"
+        unreadCount:
+          type: integer
+          format: int32
+      required:
+      - hasMore
+      - notifications
+      - unreadCount
+    NotificationView:
+      type: object
+      properties:
+        actor:
+          $ref: "#/components/schemas/UserSummary"
+        channelId:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        excerpt:
+          type: string
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+        messageId:
+          type: string
+          format: uuid
+        read:
+          type: boolean
+        seq:
+          type: string
+        serverId:
+          type:
+          - string
+          - "null"
+          format: uuid
+          description: Null for direct messages
+      required:
+      - actor
+      - channelId
+      - createdAt
+      - excerpt
+      - id
+      - kind
+      - messageId
+      - read
+      - seq
     OpenDirect:
       type: object
       properties:
@@ -1519,6 +1662,25 @@ components:
       - count
       - emoji
       - me
+    ReadStateUpdate:
+      type: object
+      properties:
+        lastReadSeq:
+          type: string
+          pattern: "\\d{1,18}"
+      required:
+      - lastReadSeq
+    ReadStateView:
+      type: object
+      properties:
+        channelId:
+          type: string
+          format: uuid
+        lastReadSeq:
+          type: string
+      required:
+      - channelId
+      - lastReadSeq
     RegisterRequest:
       type: object
       properties:
@@ -1645,6 +1807,31 @@ components:
           - BLOCKED
       required:
       - type
+    UnreadView:
+      type: object
+      properties:
+        channelId:
+          type: string
+          format: uuid
+        lastReadSeq:
+          type: string
+        mentionCount:
+          type: integer
+          format: int32
+        serverId:
+          type:
+          - string
+          - "null"
+          format: uuid
+          description: Null for direct messages
+        unreadCount:
+          type: integer
+          format: int32
+      required:
+      - channelId
+      - lastReadSeq
+      - mentionCount
+      - unreadCount
     UserProfile:
       type: object
       properties:

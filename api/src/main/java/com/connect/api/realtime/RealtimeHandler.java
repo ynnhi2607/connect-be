@@ -2,10 +2,20 @@ package com.connect.api.realtime;
 
 import com.connect.api.security.CurrentUser;
 import com.connect.core.community.ChannelService;
+import com.connect.core.community.CommunityDirectory;
 import com.connect.core.community.dto.ChannelView;
+import com.connect.core.identity.AccountService;
+import com.connect.core.identity.dto.UserSummary;
 import com.connect.core.messaging.ChannelEventService;
 import com.connect.core.shared.error.DomainException;
+import com.connect.stream.LiveChannels;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
@@ -37,13 +47,22 @@ class RealtimeHandler extends TextWebSocketHandler {
     private final ChannelService channels;
     private final ChannelEventService events;
     private final RealtimeProperties properties;
+    private final AccountService accounts;
+    private final CommunityDirectory directory;
+    private final PresenceTracker presence;
+    private final StringRedisTemplate redis;
 
     RealtimeHandler(ConnectionRegistry registry, ChannelService channels, ChannelEventService events,
-            RealtimeProperties properties) {
+            RealtimeProperties properties, AccountService accounts, CommunityDirectory directory,
+            PresenceTracker presence, StringRedisTemplate redis) {
         this.registry = registry;
         this.channels = channels;
         this.events = events;
         this.properties = properties;
+        this.accounts = accounts;
+        this.directory = directory;
+        this.presence = presence;
+        this.redis = redis;
     }
 
     @Override
@@ -60,8 +79,11 @@ class RealtimeHandler extends TextWebSocketHandler {
             session.close(CloseCodes.TOO_MANY_CONNECTIONS);
             return;
         }
+        UserSummary profile = accounts.summaries(List.of(user.id())).get(user.id());
+        connection.displayName(profile == null ? "" : profile.displayName());
         session.getAttributes().put(CONNECTION, connection.start());
         registry.closeIfSessionEnded(connection);
+        presence.connected(connection);
     }
 
     @Override
@@ -82,8 +104,68 @@ class RealtimeHandler extends TextWebSocketHandler {
             case "ping" -> connection.offer(Frame.durable(Frames.pong()));
             case "subscribe" -> subscribe(connection, frame);
             case "unsubscribe" -> withChannel(connection, frame, channelId -> registry.unsubscribe(connection, channelId));
+            case "watch" -> watch(connection, frame);
+            case "typing" -> withChannel(connection, frame, channelId -> typing(connection, channelId));
             default -> protocolError(connection, "unknown_type", "Unknown frame type.", null);
         }
+    }
+
+    /**
+     * Replaces what this socket watches: servers (for "new message in a channel" activity) and people
+     * (for presence). Only servers the user belongs to and people they may see (friends, server mates,
+     * direct message partners) are accepted; the reply lists the accepted servers and current presence.
+     */
+    private void watch(ClientConnection connection, JsonNode frame) {
+        Set<UUID> servers;
+        Set<UUID> users;
+        try {
+            servers = uuids(frame.path("servers"));
+            users = uuids(frame.path("users"));
+        } catch (IllegalArgumentException invalid) {
+            protocolError(connection, "invalid_watch", "servers and users must be arrays of UUIDs.", null);
+            return;
+        }
+        if (servers.size() > properties.maxWatched() || users.size() > properties.maxWatched()) {
+            protocolError(connection, "too_many_watched", "Watch at most " + properties.maxWatched() + " of each.", null);
+            return;
+        }
+        Set<UUID> allowedServers = directory.memberServers(connection.userId(), servers);
+        Set<UUID> allowedUsers = new HashSet<>(directory.visiblePeople(connection.userId(), users));
+        if (users.contains(connection.userId())) {
+            allowedUsers.add(connection.userId());
+        }
+        connection.watch(allowedServers, allowedUsers);
+        Map<UUID, String> statuses = presence.statuses(allowedUsers);
+        statuses.forEach(connection::presenceChanged);
+        connection.offer(Frame.durable(Frames.watching(allowedServers, statuses)));
+    }
+
+    /** Ephemeral, throttled, never stored; only for channels this socket is subscribed to. */
+    private void typing(ClientConnection connection, UUID channelId) {
+        if (!connection.subscriptions().containsKey(channelId)
+                || !connection.allowTyping(channelId, properties.typingInterval().toNanos())) {
+            return;
+        }
+        Map<String, Object> signal = Map.of("channelId", channelId, "userId", connection.userId(),
+                "displayName", connection.displayName());
+        try {
+            redis.convertAndSend(LiveChannels.TYPING, JSON.writeValueAsString(signal));
+        } catch (RuntimeException unavailable) {
+            registry.deliverTyping(channelId, connection.userId(),
+                    Frame.ephemeral(Frames.typing(channelId, connection.userId(), connection.displayName())));
+        }
+    }
+
+    private static Set<UUID> uuids(JsonNode array) {
+        Set<UUID> ids = new LinkedHashSet<>();
+        if (array.isMissingNode() || array.isNull()) {
+            return ids;
+        }
+        if (!array.isArray()) {
+            throw new IllegalArgumentException("not an array");
+        }
+        array.forEach(item -> ids.add(UUID.fromString(item.asString())));
+        return ids;
     }
 
     private void subscribe(ClientConnection connection, JsonNode frame) {
@@ -129,6 +211,7 @@ class RealtimeHandler extends TextWebSocketHandler {
         if (connection != null) {
             connection.close(status);
             registry.unregister(connection);
+            presence.disconnected(connection);
         }
     }
 

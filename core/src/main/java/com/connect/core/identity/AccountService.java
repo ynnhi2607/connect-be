@@ -96,6 +96,16 @@ public class AccountService {
                 .map(user -> new UserSummary(user.getId(), user.getUsername(), user.getDisplayName()));
     }
 
+    /** Resolves already normalised usernames (e.g. parsed {@code @mentions}); unknown ones are omitted. */
+    @Transactional(readOnly = true)
+    public Map<String, UUID> idsByUsernames(Collection<String> usernames) {
+        if (usernames.isEmpty()) {
+            return Map.of();
+        }
+        return users.findByUsernameIn(Set.copyOf(usernames)).stream()
+                .collect(Collectors.toUnmodifiableMap(User::getUsername, User::getId));
+    }
+
     static boolean violates(DataIntegrityViolationException failure, String constraint) {
         String message = failure.getMostSpecificCause().getMessage();
         return message != null && message.contains(constraint);

@@ -1,6 +1,8 @@
 package com.connect.api.realtime;
 
+import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import tools.jackson.databind.json.JsonMapper;
@@ -40,6 +42,26 @@ final class Frames {
     /** Ephemeral "refetch {topic}" hint; carries no state. */
     static String hint(String topic) {
         return write(Map.of("type", "hint", "topic", topic));
+    }
+
+    /** Reply to a watch frame: what was accepted, and the current presence of the watched people. */
+    static String watching(Collection<UUID> servers, Map<UUID, String> presence) {
+        List<Map<String, Object>> statuses = presence.entrySet().stream()
+                .map(entry -> Map.<String, Object>of("userId", entry.getKey(), "status", entry.getValue()))
+                .toList();
+        return write(Map.of("type", "watching", "servers", servers, "presence", statuses));
+    }
+
+    static String presence(UUID userId, String status) {
+        return write(Map.of("type", "presence", "userId", userId, "status", status));
+    }
+
+    static String typing(UUID channelId, UUID userId, String displayName) {
+        return write(Map.of("type", "typing", "channelId", channelId, "userId", userId, "displayName", displayName));
+    }
+
+    static String activity(UUID serverId, UUID channelId) {
+        return write(Map.of("type", "activity", "serverId", serverId, "channelId", channelId));
     }
 
     static String pong() {
