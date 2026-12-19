@@ -4,7 +4,7 @@ Spring Boot backend for Connect, a real-time community chat (servers, channels, 
 portfolio project with production practices: verified module boundaries, tests on real infrastructure,
 explicit invariants and architecture decision records.
 
-> Status: **phase 4b (presence, typing, unread, mentions)**. See [docs/roadmap.md](docs/roadmap.md) for what is built and what is next.
+> Status: **phase 4c (rate limiting, resilience, revocation)**. See [docs/roadmap.md](docs/roadmap.md) for what is built and what is next.
 
 ## Stack
 
@@ -91,6 +91,9 @@ Runs everything against real PostgreSQL, Redis, Kafka and an OIDC provider in co
 | `DirectMessageTests` | One conversation per pair (12 concurrent opens), friends-or-shared-server rule, outsiders get 404, a block makes the DM read-only, groups of friends, owner hand-over, removal closes live subscriptions, live hints |
 | `UnreadAndMentionTests` | Unread counts from the log (not history before joining, not own messages), monotonic read position capped at the head, DM unread, mentions only for readers (no self, no outsiders), redelivery notifies once, mark all read |
 | `PresenceTypingActivityTests` | Friends see online/offline transitions, a second tab keeps you online, strangers are filtered from watch lists, typing reaches others only and is throttled, server activity only to members watching |
+| `RateLimitTests`, `RateLimiterTests` | Per-user burst then 429 with Retry-After, retries with a committed key are free, a hot channel is limited across writers, login throttled per address, degraded local buckets at half rate when Redis fails |
+| `RevocationTests` | **T14**: outsiders denied history/events/head/subscribe, a demoted moderator loses moderation at once, a stale subscription is closed by the audit even when the revocation broadcast was lost |
+| `RedisOutageTests` | **T15**: Redis paused → fast 503 with Retry-After, durable writes wait in the outbox; after recovery the same session works, the outbox drains and the client receives the event |
 | `LiteStreamTests` | Production profile: relay drains the outbox into every consumer; T08 in-process; **T12** a lost final Pub/Sub event is revealed by the head and repaired from the log; live frames equal logged events |
 | `MessageMutationTests` | Edit with `If-Match` (428/409), no-op edits, author/moderator rules, tombstones, desired-state reactions, limits, replay |
 | `MessagingApiTests` | Idempotent replay, **T03** key reuse → 409, keyset history, limits, access revocation |
@@ -133,7 +136,8 @@ api/                                    Spring Boot application (HTTP)
     ConnectApplication
     api/identity/                       controllers per feature
     api/security/                       sessions, CSRF, Google OIDC, CurrentUser
-    api/realtime/                       WebSocket gateway, Redis fan-out subscriber
+    api/realtime/                       WebSocket gateway, Redis fan-out subscriber, presence
+    api/ratelimit/                      token-bucket rate limiting (@RateLimited)
     api/web/ api/config/                problem details, request ids, OpenAPI
 compose.yaml / compose.full.yaml        local dependencies / full two-node stack with Kafka
 contracts/openapi.yaml                  published REST contract
@@ -151,6 +155,7 @@ docs/                                   spec, roadmap, ADRs
 - [ADR-0006](docs/adr/0006-outbox-kafka-fanout.md) Transactional outbox, Kafka consumer groups, Redis fan-out, lite profile
 - [ADR-0007](docs/adr/0007-relationships-and-direct-messages.md) Relationships and direct messages
 - [ADR-0008](docs/adr/0008-presence-typing-unread.md) Presence, typing, read state and mentions
+- [ADR-0009](docs/adr/0009-rate-limiting-and-degraded-modes.md) Rate limiting, Redis outages and revocation hardening
 
 ## Docker image
 

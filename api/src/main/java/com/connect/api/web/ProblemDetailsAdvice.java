@@ -1,5 +1,6 @@
 package com.connect.api.web;
 
+import com.connect.api.ratelimit.RateLimitExceededException;
 import com.connect.core.shared.error.DomainException;
 import com.connect.core.shared.error.ErrorCategory;
 import jakarta.servlet.http.HttpServletRequest;
@@ -8,6 +9,9 @@ import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.QueryTimeoutException;
+import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.data.redis.RedisSystemException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -50,6 +54,29 @@ public class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
     @ExceptionHandler(AccessDeniedException.class)
     ProblemDetail handleAccessDenied(AccessDeniedException ex, HttpServletRequest request) {
         return problem(HttpStatus.FORBIDDEN, "forbidden", "You do not have access to this resource.", request);
+    }
+
+    @ExceptionHandler(RateLimitExceededException.class)
+    ResponseEntity<ProblemDetail> handleRateLimited(RateLimitExceededException ex, HttpServletRequest request) {
+        ProblemDetail body = problem(HttpStatus.TOO_MANY_REQUESTS, "rate_limited",
+                "Too many requests. Retry after the indicated delay.", request);
+        body.setProperty("retryAfterSeconds", ex.retryAfterSeconds());
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(ex.retryAfterSeconds()))
+                .body(body);
+    }
+
+    /** Redis failing inside a handler (sessions, presence); see RedisUnavailableFilter for the rest. */
+    @ExceptionHandler({RedisConnectionFailureException.class, RedisSystemException.class, QueryTimeoutException.class})
+    ResponseEntity<ProblemDetail> handleRedisOutage(RuntimeException ex, HttpServletRequest request) {
+        if (!RedisUnavailableFilter.isRedisOutage(ex)) {
+            return ResponseEntity.internalServerError().body(handleUnexpected(ex, request));
+        }
+        log.warn("Redis unavailable: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, Integer.toString(RedisUnavailableFilter.RETRY_AFTER_SECONDS))
+                .body(problem(HttpStatus.SERVICE_UNAVAILABLE, "service_unavailable",
+                        "A dependency is temporarily unavailable. Please retry shortly.", request));
     }
 
     @ExceptionHandler(Exception.class)

@@ -7,6 +7,7 @@ import com.connect.core.messaging.dto.MessagePage;
 import com.connect.core.messaging.dto.MessageView;
 import com.connect.core.messaging.dto.SendResult;
 import com.connect.core.messaging.exception.MessagingException;
+import com.connect.api.ratelimit.RateLimited;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -58,6 +59,8 @@ class MessageController {
     }
 
     @PostMapping
+    @RateLimited(value = "message-send", skipReplays = true)
+    @RateLimited(value = "channel-send", scope = RateLimited.Scope.CHANNEL, skipReplays = true)
     @Operation(summary = "Send a message idempotently",
             description = """
                     Retry with the same Idempotency-Key after a timeout: the original result is returned \
@@ -83,6 +86,7 @@ class MessageController {
     }
 
     @PatchMapping("/{messageId}")
+    @RateLimited(value = "message-mutation", skipReplays = true)
     @Operation(summary = "Edit your message",
             description = """
                     If-Match must carry the version being edited (e.g. "3"). If the message changed in the \
@@ -99,6 +103,7 @@ class MessageController {
     }
 
     @DeleteMapping("/{messageId}")
+    @RateLimited(value = "message-mutation", skipReplays = true)
     @Operation(summary = "Delete a message (author or moderator); deleting again is a no-op")
     ResponseEntity<MessageView> delete(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID channelId,
             @PathVariable UUID messageId, @RequestHeader("Idempotency-Key") UUID idempotencyKey) {
@@ -106,6 +111,7 @@ class MessageController {
     }
 
     @PutMapping("/{messageId}/reactions/{emoji}")
+    @RateLimited(value = "message-mutation", skipReplays = true)
     @Operation(summary = "Add your reaction (desired state: adding twice is a no-op)")
     ResponseEntity<MessageView> addReaction(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID channelId,
             @PathVariable UUID messageId, @PathVariable String emoji,
@@ -114,6 +120,7 @@ class MessageController {
     }
 
     @DeleteMapping("/{messageId}/reactions/{emoji}")
+    @RateLimited(value = "message-mutation", skipReplays = true)
     @Operation(summary = "Remove your reaction (removing an absent reaction is a no-op)")
     ResponseEntity<MessageView> removeReaction(@AuthenticationPrincipal CurrentUser user,
             @PathVariable UUID channelId, @PathVariable UUID messageId, @PathVariable String emoji,

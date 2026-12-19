@@ -1,13 +1,19 @@
 package com.connect.api.realtime;
 
+import com.connect.core.community.CommunityDirectory;
 import jakarta.annotation.PreDestroy;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.session.SessionRepository;
 import org.springframework.stereotype.Component;
@@ -23,17 +29,22 @@ class ConnectionRegistry {
     /** Stands in for the server of direct message subscriptions (the map cannot hold null). */
     static final UUID NO_SERVER = new UUID(0, 0);
 
+    private static final Logger log = LoggerFactory.getLogger(ConnectionRegistry.class);
+    private static final int AUDIT_BATCH = 1_000;
+
     private final Map<String, ClientConnection> connections = new ConcurrentHashMap<>();
     private final Map<UUID, Set<ClientConnection>> byChannel = new ConcurrentHashMap<>();
     private final RealtimeProperties properties;
     private final ObjectProvider<SessionRepository<?>> sessions;
     private final PresenceTracker presence;
+    private final CommunityDirectory directory;
 
     ConnectionRegistry(RealtimeProperties properties, ObjectProvider<SessionRepository<?>> sessions,
-            PresenceTracker presence) {
+            PresenceTracker presence, CommunityDirectory directory) {
         this.properties = properties;
         this.sessions = sessions;
         this.presence = presence;
+        this.directory = directory;
     }
 
     /** @return false when the user already has the maximum number of sockets */
@@ -114,6 +125,34 @@ class ConnectionRegistry {
         Set<UUID> watched = new HashSet<>();
         connections.values().forEach(c -> watched.addAll(c.watchedUsers()));
         presence.statuses(watched).forEach(this::presenceChanged);
+    }
+
+    /**
+     * Re-checks every live subscription and watched server against the database and ends those that lost
+     * access. Revocations are normally pushed (relay:control) the moment they commit, but Pub/Sub can drop
+     * a message; this bounds how long a stale subscription can survive to one interval.
+     */
+    @Scheduled(fixedDelayString = "${app.realtime.subscription-audit-interval:30s}")
+    void auditSubscriptions() {
+        List<CommunityDirectory.Access> live = new ArrayList<>();
+        connections.values().forEach(c -> c.subscriptions().keySet()
+                .forEach(channelId -> live.add(new CommunityDirectory.Access(c.userId(), channelId))));
+        try {
+            for (int from = 0; from < live.size(); from += AUDIT_BATCH) {
+                List<CommunityDirectory.Access> batch = live.subList(from, Math.min(live.size(), from + AUDIT_BATCH));
+                Set<CommunityDirectory.Access> allowed = directory.stillReadable(batch);
+                batch.stream().filter(access -> !allowed.contains(access))
+                        .forEach(stale -> revokeChannelMember(stale.channelId(), stale.userId(), "access_revoked"));
+            }
+            for (ClientConnection connection : connections.values()) {
+                Set<UUID> watched = Set.copyOf(connection.watchedServers());
+                if (!watched.isEmpty()) {
+                    connection.watchedServers().retainAll(directory.memberServers(connection.userId(), watched));
+                }
+            }
+        } catch (DataAccessException unavailable) {
+            log.warn("Subscription audit skipped: {}", unavailable.getMessage());
+        }
     }
 
     /** Ends the user's subscriptions to channels of a server they no longer belong to. */
