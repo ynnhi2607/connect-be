@@ -1,6 +1,7 @@
 package com.connect.stream;
 
 import com.connect.core.activity.ActivityProjector;
+import com.connect.core.community.DirectMessageService;
 import com.connect.core.messaging.Outbox;
 import java.time.Clock;
 import java.util.List;
@@ -46,6 +47,12 @@ public class StreamAutoConfiguration {
     @Bean
     ActivityConsumer activityConsumer(ActivityProjector projector) {
         return new ActivityConsumer(projector);
+    }
+
+    @Bean
+    DirectMessageHints directMessageHints(DirectMessageService directMessages, StringRedisTemplate redis,
+            JsonMapper json) {
+        return new DirectMessageHints(directMessages, redis, json);
     }
 
     @Bean

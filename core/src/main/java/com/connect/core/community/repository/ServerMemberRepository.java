@@ -26,4 +26,11 @@ public interface ServerMemberRepository extends JpaRepository<ServerMember, Serv
             values (:serverId, :userId, 'MEMBER', :now)
             on conflict (server_id, user_id) do nothing""", nativeQuery = true)
     int insertMemberIfAbsent(UUID serverId, UUID userId, Instant now);
+
+    /** Whether two users have at least one server in common (one of the ways a DM is allowed). */
+    @Query(value = """
+            select exists(select 1 from server_members a
+                          join server_members b on b.server_id = a.server_id
+                          where a.user_id = :a and b.user_id = :b)""", nativeQuery = true)
+    boolean shareAServer(UUID a, UUID b);
 }

@@ -96,7 +96,8 @@ class RealtimeHandler extends TextWebSocketHandler {
             }
             try {
                 ChannelView channel = channels.get(connection.userId(), channelId);
-                registry.subscribe(connection, channelId, channel.serverId());
+                registry.subscribe(connection, channelId,
+                        channel.serverId() == null ? ConnectionRegistry.NO_SERVER : channel.serverId());
                 // Read the head only after the route exists (no gap), and re-check access in the same call.
                 long head = events.head(connection.userId(), channelId);
                 connection.offer(Frame.durable(Frames.subscribed(channelId, head)));

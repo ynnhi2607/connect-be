@@ -19,6 +19,9 @@ import org.springframework.web.socket.CloseStatus;
 @Component
 class ConnectionRegistry {
 
+    /** Stands in for the server of direct message subscriptions (the map cannot hold null). */
+    static final UUID NO_SERVER = new UUID(0, 0);
+
     private final Map<String, ClientConnection> connections = new ConcurrentHashMap<>();
     private final Map<UUID, Set<ClientConnection>> byChannel = new ConcurrentHashMap<>();
     private final RealtimeProperties properties;
@@ -73,6 +76,22 @@ class ConnectionRegistry {
     /** Ends the user's subscriptions to channels of a server they no longer belong to. */
     void revokeMember(UUID serverId, UUID userId, String reason) {
         drop(c -> c.userId().equals(userId), serverId::equals, reason);
+    }
+
+    /** Ends one user's subscription to one channel (removed from a group direct message). */
+    void revokeChannelMember(UUID channelId, UUID userId, String reason) {
+        for (ClientConnection connection : connections.values()) {
+            if (connection.userId().equals(userId) && connection.subscriptions().containsKey(channelId)) {
+                unsubscribe(connection, channelId);
+                connection.offer(Frame.durable(Frames.unsubscribed(channelId, reason)));
+            }
+        }
+    }
+
+    /** Sends an ephemeral hint to every local socket of the given users. */
+    void notifyUsers(java.util.Collection<UUID> userIds, Frame frame) {
+        Set<UUID> targets = Set.copyOf(userIds);
+        connections.values().stream().filter(c -> targets.contains(c.userId())).forEach(c -> c.offer(frame));
     }
 
     void dropServer(UUID serverId, String reason) {

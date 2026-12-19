@@ -21,11 +21,14 @@ public class ExternalIdentityService {
 
     private final UserRepository users;
     private final UserIdentityRepository identities;
+    private final Usernames usernames;
     private final Clock clock;
 
-    public ExternalIdentityService(UserRepository users, UserIdentityRepository identities, Clock clock) {
+    public ExternalIdentityService(UserRepository users, UserIdentityRepository identities, Usernames usernames,
+            Clock clock) {
         this.users = users;
         this.identities = identities;
+        this.usernames = usernames;
         this.clock = clock;
     }
 
@@ -47,7 +50,8 @@ public class ExternalIdentityService {
         String displayName = login.displayName() == null || login.displayName().isBlank()
                 ? email.substring(0, email.indexOf('@'))
                 : login.displayName();
-        User user = users.saveAndFlush(User.externalOnly(email, displayName, clock.instant()));
+        User user = users.saveAndFlush(
+                User.externalOnly(email, usernames.generate(displayName), displayName, clock.instant()));
         identities.saveAndFlush(new UserIdentity(key, user.getId(), email, clock.instant()));
         return user.getId();
     }

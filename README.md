@@ -4,7 +4,7 @@ Spring Boot backend for Connect, a real-time community chat (servers, channels, 
 portfolio project with production practices: verified module boundaries, tests on real infrastructure,
 explicit invariants and architecture decision records.
 
-> Status: **phase 3 (event streaming)**. See [docs/roadmap.md](docs/roadmap.md) for what is built and what is next.
+> Status: **phase 4a (friends and direct messages)**. See [docs/roadmap.md](docs/roadmap.md) for what is built and what is next.
 
 ## Stack
 
@@ -87,6 +87,8 @@ Runs everything against real PostgreSQL, Redis, Kafka and an OIDC provider in co
 | `RealtimeGatewayTests` | WebSocket handshake (session + Origin), live events, **T11** reconnect catch-up, **T17** subscribe during writes leaves no gap, revocation, logout |
 | `ClientConnectionTests` | **T13** a stalled socket is closed for resync while producers never block and healthy sockets get everything |
 | `KafkaStreamTests` | Full profile on a real broker: **T07** broker paused → sends still commit, outbox grows, drains in order after recovery; **T08** relay crash after the broker ack → duplicate on Kafka, single effect; **T09** consumer crash before the offset commit → redelivery is a no-op (inbox); **T10** subscribers on two nodes both receive the event |
+| `RelationshipTests` | Usernames (generation, change, conflicts), requests, accept, decline, cancel, block privacy; 10 pairs sending crossing requests at once → exactly one friendship each |
+| `DirectMessageTests` | One conversation per pair (12 concurrent opens), friends-or-shared-server rule, outsiders get 404, a block makes the DM read-only, groups of friends, owner hand-over, removal closes live subscriptions, live hints |
 | `LiteStreamTests` | Production profile: relay drains the outbox into every consumer; T08 in-process; **T12** a lost final Pub/Sub event is revealed by the head and repaired from the log; live frames equal logged events |
 | `MessageMutationTests` | Edit with `If-Match` (428/409), no-op edits, author/moderator rules, tombstones, desired-state reactions, limits, replay |
 | `MessagingApiTests` | Idempotent replay, **T03** key reuse → 409, keyset history, limits, access revocation |
@@ -117,7 +119,8 @@ core/                                   business logic, no web dependencies
       AccountService, ExternalIdentityService   public API
       dto/ exception/                   shared with other modules and api
       model/ repository/                internal
-    community/ messaging/               servers, channels, messages, event log, outbox
+    community/ messaging/               servers, channels, direct messages, messages, event log, outbox
+    social/                             usernames lookup, friends, requests, blocks
     activity/                           read model built from the stream (consumer inbox)
     shared/                             error model, clock (open module)
   src/main/resources/db/migration/      Flyway migrations
@@ -143,6 +146,7 @@ docs/                                   spec, roadmap, ADRs
 - [ADR-0004](docs/adr/0004-external-identity-linking.md) Google OIDC and account linking policy
 - [ADR-0005](docs/adr/0005-realtime-gateway.md) Native WebSocket gateway with log-based catch-up
 - [ADR-0006](docs/adr/0006-outbox-kafka-fanout.md) Transactional outbox, Kafka consumer groups, Redis fan-out, lite profile
+- [ADR-0007](docs/adr/0007-relationships-and-direct-messages.md) Relationships and direct messages
 
 ## Docker image
 

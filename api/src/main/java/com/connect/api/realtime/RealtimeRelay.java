@@ -2,6 +2,7 @@ package com.connect.api.realtime;
 
 import com.connect.api.security.HttpSessionEnded;
 import com.connect.core.community.dto.AccessRevoked;
+import com.connect.core.shared.event.UserNotice;
 import com.connect.stream.LiveChannels;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -46,6 +47,18 @@ class RealtimeRelay {
         }
     }
 
+    /** Broadcast after commit; every node forwards the hint to the users' local sockets. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    void on(UserNotice notice) {
+        try {
+            redis.convertAndSend(LiveChannels.HINTS, json.writeValueAsString(
+                    Map.of("topic", notice.topic(), "userIds", notice.userIds())));
+        } catch (RuntimeException unavailable) {
+            log.debug("Could not broadcast {}; applying it on this node only", notice, unavailable);
+            registry.notifyUsers(notice.userIds(), Frame.ephemeral(Frames.hint(notice.topic())));
+        }
+    }
+
     @EventListener
     void on(HttpSessionEnded ended) {
         // Local sockets close now; sockets of this session on other nodes close at their periodic
@@ -59,6 +72,8 @@ class RealtimeRelay {
                     registry.revokeMember(removed.serverId(), removed.userId(), "access_revoked");
             case AccessRevoked.ServerDeleted deleted -> registry.dropServer(deleted.serverId(), "server_deleted");
             case AccessRevoked.ChannelDeleted deleted -> registry.dropChannel(deleted.channelId(), "channel_deleted");
+            case AccessRevoked.ParticipantRemoved removed ->
+                    registry.revokeChannelMember(removed.channelId(), removed.userId(), "access_revoked");
         }
     }
 
@@ -78,6 +93,11 @@ class RealtimeRelay {
                 message.put("kind", "channel_deleted");
                 message.put("serverId", deleted.serverId());
                 message.put("channelId", deleted.channelId());
+            }
+            case AccessRevoked.ParticipantRemoved removed -> {
+                message.put("kind", "participant_removed");
+                message.put("channelId", removed.channelId());
+                message.put("userId", removed.userId());
             }
         }
         return message;

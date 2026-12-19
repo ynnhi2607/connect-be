@@ -54,6 +54,15 @@ public final class IdentityException extends DomainException {
                 "This is your only way to sign in. Set a password before unlinking it.");
     }
 
+    public static IdentityException invalidUsername() {
+        return new IdentityException(ErrorCategory.VALIDATION, "invalid_username",
+                "Usernames are 2-32 characters: lowercase letters, numbers, underscores and dots.");
+    }
+
+    public static IdentityException usernameTaken() {
+        return new IdentityException(ErrorCategory.CONFLICT, "username_taken", "This username is already taken.");
+    }
+
     public static IdentityException userNotFound() {
         return new IdentityException(ErrorCategory.UNAUTHENTICATED, "unauthenticated",
                 "The signed-in account no longer exists.");

@@ -7,6 +7,7 @@ import java.util.UUID;
 public record UserProfile(
         UUID id,
         String email,
+        String username,
         String displayName,
         boolean hasPassword,
         List<LinkedIdentity> identities,

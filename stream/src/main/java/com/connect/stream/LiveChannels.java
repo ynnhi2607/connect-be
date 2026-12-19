@@ -14,6 +14,8 @@ public final class LiveChannels {
     public static final String LIVE_PATTERN = LIVE_PREFIX + "*";
     /** Gateway control messages (access revocations) broadcast to every node. */
     public static final String CONTROL = "relay:control";
+    /** Per-user "refetch" hints ({@code {"topic":..., "userIds":[...]}}), ephemeral. */
+    public static final String HINTS = "relay:hints";
 
     private LiveChannels() {
     }
