@@ -476,6 +476,28 @@ paths:
         at the channel head; the response is the resulting position
       tags:
       - Read state and notifications
+  /api/v1/channels/{channelId}/voice/token:
+    post:
+      operationId: join_1
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VoiceJoin"
+          description: OK
+      summary: A short-lived LiveKit token for a voice channel of a server the caller
+        belongs to. Connect to url with it; 503 voice_unavailable if voice is not
+        configured
+      tags:
+      - Voice
   /api/v1/dms:
     get:
       operationId: list_3
@@ -1008,7 +1030,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ChannelName"
+              $ref: "#/components/schemas/CreateChannel"
         required: true
       responses:
         "201":
@@ -1017,7 +1039,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ChannelView"
           description: Created
-      summary: Create a text channel (owner or moderator). Names are normalised Discord-style
+      summary: Create a text or voice channel (owner or moderator). Names are normalised
+        Discord-style
       tags:
       - Channels
   /api/v1/servers/{serverId}/invites:
@@ -1164,6 +1187,28 @@ paths:
       summary: Make a member a moderator or a plain member (owner only)
       tags:
       - Members
+  /api/v1/servers/{serverId}/voice-states:
+    get:
+      operationId: states
+      parameters:
+      - in: path
+        name: serverId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/VoiceState"
+          description: OK
+      summary: Who is in each voice channel of the server (occupied channels only)
+      tags:
+      - Voice
 components:
   schemas:
     ChannelEventEnvelope:
@@ -1220,6 +1265,7 @@ components:
           type: string
           enum:
           - TEXT
+          - VOICE
           - DM
           - GROUP_DM
         name:
@@ -1240,6 +1286,23 @@ components:
       - id
       - kind
       - position
+    CreateChannel:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - TEXT
+          - VOICE
+          - DM
+          - GROUP_DM
+        name:
+          type: string
+          maxLength: 100
+          minLength: 0
+      required:
+      - kind
+      - name
     CreateGroup:
       type: object
       properties:
@@ -1317,6 +1380,7 @@ components:
           type: string
           enum:
           - TEXT
+          - VOICE
           - DM
           - GROUP_DM
         lastMessageAt:
@@ -1930,6 +1994,47 @@ components:
           minLength: 0
       required:
       - username
+    VoiceJoin:
+      type: object
+      properties:
+        expiresAt:
+          type: string
+          format: date-time
+        room:
+          type: string
+        token:
+          type: string
+        url:
+          type: string
+      required:
+      - expiresAt
+      - room
+      - token
+      - url
+    VoiceParticipant:
+      type: object
+      properties:
+        displayName:
+          type: string
+        userId:
+          type: string
+          format: uuid
+      required:
+      - displayName
+      - userId
+    VoiceState:
+      type: object
+      properties:
+        channelId:
+          type: string
+          format: uuid
+        participants:
+          type: array
+          items:
+            $ref: "#/components/schemas/VoiceParticipant"
+      required:
+      - channelId
+      - participants
   securitySchemes:
     session:
       in: cookie

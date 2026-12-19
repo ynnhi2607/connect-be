@@ -1,6 +1,7 @@
 package com.connect.api.web;
 
 import com.connect.api.ratelimit.RateLimitExceededException;
+import com.connect.api.voice.VoiceService;
 import com.connect.core.shared.error.DomainException;
 import com.connect.core.shared.error.ErrorCategory;
 import jakarta.servlet.http.HttpServletRequest;
@@ -64,6 +65,11 @@ public class ProblemDetailsAdvice extends ResponseEntityExceptionHandler {
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
                 .header(HttpHeaders.RETRY_AFTER, Long.toString(ex.retryAfterSeconds()))
                 .body(body);
+    }
+
+    @ExceptionHandler(VoiceService.VoiceUnavailableException.class)
+    ProblemDetail handleVoiceUnavailable(VoiceService.VoiceUnavailableException ex, HttpServletRequest request) {
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, "voice_unavailable", ex.getMessage(), request);
     }
 
     /** Redis failing inside a handler (sessions, presence); see RedisUnavailableFilter for the rest. */

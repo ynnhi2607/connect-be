@@ -53,6 +53,10 @@ public class ChannelSequencer {
         ServerRole role = target.serverId() == null
                 ? lockParticipant(actorId, channelId, target.kind())
                 : lockMember(actorId, channelId);
+        if (target.kind() == ChannelKind.VOICE) {
+            // Checked after the membership lock, so outsiders still get "not found".
+            throw CommunityException.notATextChannel();
+        }
         long head = jdbc.sql("select event_head from channels where id = :channelId for update")
                 .param("channelId", channelId)
                 .query(Long.class)

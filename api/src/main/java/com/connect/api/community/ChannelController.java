@@ -1,6 +1,7 @@
 package com.connect.api.community;
 
 import com.connect.api.security.CurrentUser;
+import com.connect.core.community.ChannelKind;
 import com.connect.core.community.ChannelService;
 import com.connect.core.community.dto.ChannelView;
 import io.swagger.v3.oas.annotations.Operation;
@@ -39,10 +40,10 @@ class ChannelController {
 
     @PostMapping("/servers/{serverId}/channels")
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Create a text channel (owner or moderator). Names are normalised Discord-style")
+    @Operation(summary = "Create a text or voice channel (owner or moderator). Names are normalised Discord-style")
     ChannelView create(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID serverId,
-            @Valid @RequestBody CommunityRequests.ChannelName body) {
-        return channels.create(user.id(), serverId, body.name());
+            @Valid @RequestBody CommunityRequests.CreateChannel body) {
+        return channels.create(user.id(), serverId, body.name(), body.kind() == null ? ChannelKind.TEXT : body.kind());
     }
 
     @GetMapping("/channels/{channelId}")
