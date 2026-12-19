@@ -41,6 +41,35 @@ public class CommunityDirectory {
                 .single();
     }
 
+    /** A (user, channel) pair, e.g. one live subscription. */
+    public record Access(UUID userId, UUID channelId) {
+    }
+
+    /**
+     * The subset of {@code pairs} that are still allowed (one query per call). Used to audit live
+     * subscriptions against the authoritative membership.
+     */
+    @Transactional(readOnly = true)
+    public Set<Access> stillReadable(Collection<Access> pairs) {
+        if (pairs.isEmpty()) {
+            return Set.of();
+        }
+        UUID[] users = pairs.stream().map(Access::userId).toArray(UUID[]::new);
+        UUID[] channels = pairs.stream().map(Access::channelId).toArray(UUID[]::new);
+        return new HashSet<>(jdbc.sql("""
+                        select p.user_id, p.channel_id
+                        from unnest(cast(:users as uuid[]), cast(:channels as uuid[])) as p(user_id, channel_id)
+                        join channels c on c.id = p.channel_id
+                        where exists(select 1 from server_members m
+                                     where m.server_id = c.server_id and m.user_id = p.user_id)
+                           or exists(select 1 from channel_participants cp
+                                     where cp.channel_id = c.id and cp.user_id = p.user_id)""")
+                .param("users", users)
+                .param("channels", channels)
+                .query((rs, row) -> new Access(rs.getObject("user_id", UUID.class), rs.getObject("channel_id", UUID.class)))
+                .list());
+    }
+
     /** The server of a channel; empty for direct messages and unknown channels. */
     @Transactional(readOnly = true)
     public Optional<UUID> serverOf(UUID channelId) {

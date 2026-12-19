@@ -24,6 +24,7 @@ public final class SecondNode implements AutoCloseable {
     public static SecondNode start(PostgreSQLContainer postgres, GenericContainer<?> redis, String... extraArgs) {
         List<String> args = new ArrayList<>(List.of(
                 "--server.port=0",
+                "--app.rate-limit.enabled=false",
                 "--spring.main.banner-mode=off",
                 "--spring.datasource.url=" + postgres.getJdbcUrl(),
                 "--spring.datasource.username=" + postgres.getUsername(),

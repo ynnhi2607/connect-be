@@ -18,6 +18,9 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
+      # Fail fast when Redis is down (default would block requests for 60 s); see RedisUnavailableFilter.
+      timeout: ${REDIS_TIMEOUT:2s}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:2s}
   # Only used with app.stream.transport=kafka (full profile); nothing connects to Kafka otherwise.
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
@@ -67,6 +70,19 @@ app:
       enabled: ${STREAM_RELAY_ENABLED:true}
     consumers:
       enabled: ${STREAM_CONSUMERS_ENABLED:true}
+  # Token buckets in Redis (capacity = burst, per-second = sustained rate). While Redis is down each
+  # node falls back to local buckets at degraded-factor of these numbers. See ADR-0009.
+  rate-limit:
+    enabled: ${RATE_LIMIT_ENABLED:true}
+    degraded-factor: 0.5
+    policies:
+      message-send: { capacity: 10, per-second: 2 }
+      channel-send: { capacity: 60, per-second: 20 }
+      message-mutation: { capacity: 30, per-second: 5 }
+      auth-login: { capacity: 10, per-second: 0.2 }
+      auth-register: { capacity: 5, per-second: 0.05 }
+      social: { capacity: 20, per-second: 0.5 }
+      invite-join: { capacity: 10, per-second: 0.2 }
 
 springdoc:
   # Deterministic output so contracts/openapi.yaml diffs only when the API really changes.

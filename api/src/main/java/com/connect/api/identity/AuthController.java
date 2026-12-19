@@ -3,6 +3,7 @@ package com.connect.api.identity;
 import com.connect.core.identity.AccountService;
 import com.connect.core.identity.dto.UserProfile;
 import com.connect.api.security.SessionLogin;
+import com.connect.api.ratelimit.RateLimited;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -58,6 +59,7 @@ class AuthController {
     }
 
     @PostMapping("/register")
+    @RateLimited(value = "auth-register", scope = RateLimited.Scope.IP)
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Create a password account and start a session")
     UserProfile register(@Valid @RequestBody AuthDtos.RegisterRequest body, HttpServletRequest request,
@@ -68,6 +70,7 @@ class AuthController {
     }
 
     @PostMapping("/login")
+    @RateLimited(value = "auth-login", scope = RateLimited.Scope.IP)
     @Operation(summary = "Sign in with email and password and start a session")
     UserProfile login(@Valid @RequestBody AuthDtos.LoginRequest body, HttpServletRequest request,
             HttpServletResponse response) {

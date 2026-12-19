@@ -6,6 +6,7 @@ import com.connect.core.community.dto.InviteDtos.CreatedInvite;
 import com.connect.core.community.dto.InviteDtos.InvitePreview;
 import com.connect.core.community.dto.InviteDtos.InviteView;
 import com.connect.core.community.dto.InviteDtos.JoinResult;
+import com.connect.api.ratelimit.RateLimited;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -63,6 +64,7 @@ class InviteController {
     }
 
     @PostMapping("/invites/{token}/join")
+    @RateLimited("invite-join")
     @Operation(summary = "Join through an invite; joining a server you already belong to consumes no use")
     JoinResult join(@AuthenticationPrincipal CurrentUser user, @PathVariable String token) {
         return invites.join(user.id(), token);

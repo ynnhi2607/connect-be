@@ -3,6 +3,7 @@ package com.connect.api.social;
 import com.connect.api.security.CurrentUser;
 import com.connect.core.social.RelationshipService;
 import com.connect.core.social.dto.RelationshipView;
+import com.connect.api.ratelimit.RateLimited;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -54,12 +55,14 @@ class RelationshipController {
     }
 
     @PostMapping
+    @RateLimited("social")
     @Operation(summary = "Send a friend request by username (accepts theirs if they already asked you)")
     RelationshipView request(@AuthenticationPrincipal CurrentUser user, @Valid @RequestBody FriendRequest body) {
         return relationships.requestByUsername(user.id(), body.username());
     }
 
     @PutMapping("/{userId}")
+    @RateLimited("social")
     @Operation(summary = """
             FRIEND: send a friend request or accept theirs (returns OUTGOING or FRIEND). BLOCKED: block them, \
             which ends the friendship and pending requests. Idempotent.""")

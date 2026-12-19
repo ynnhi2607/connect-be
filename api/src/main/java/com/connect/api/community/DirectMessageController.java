@@ -3,6 +3,7 @@ package com.connect.api.community;
 import com.connect.api.security.CurrentUser;
 import com.connect.core.community.DirectMessageService;
 import com.connect.core.community.dto.DirectChannelView;
+import com.connect.api.ratelimit.RateLimited;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -58,6 +59,7 @@ class DirectMessageController {
     }
 
     @PostMapping
+    @RateLimited("social")
     @Operation(summary = """
             Open the 1:1 conversation with a user (friends or people sharing a server, no block). \
             201 when created, 200 when it already existed""")
@@ -68,6 +70,7 @@ class DirectMessageController {
     }
 
     @PostMapping("/groups")
+    @RateLimited("social")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Create a group conversation with 2 to 9 of the caller's friends")
     DirectChannelView createGroup(@AuthenticationPrincipal CurrentUser user, @Valid @RequestBody CreateGroup body) {
