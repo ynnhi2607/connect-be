@@ -93,7 +93,7 @@ paths:
       tags:
       - Channels
     get:
-      operationId: get_1
+      operationId: get_2
       parameters:
       - in: path
         name: channelId
@@ -112,7 +112,7 @@ paths:
       tags:
       - Channels
     patch:
-      operationId: rename_1
+      operationId: rename_2
       parameters:
       - in: path
         name: channelId
@@ -435,6 +435,153 @@ paths:
       summary: "Add your reaction (desired state: adding twice is a no-op)"
       tags:
       - Messages
+  /api/v1/dms:
+    get:
+      operationId: list_3
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DirectChannelView"
+          description: OK
+      summary: "The caller's conversations, most recently active first"
+      tags:
+      - Direct messages
+    post:
+      operationId: open
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpenDirect"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectChannelView"
+          description: OK
+      summary: "Open the 1:1 conversation with a user (friends or people sharing a\
+        \ server, no block). 201 when created, 200 when it already existed"
+      tags:
+      - Direct messages
+  /api/v1/dms/groups:
+    post:
+      operationId: createGroup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateGroup"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectChannelView"
+          description: Created
+      summary: Create a group conversation with 2 to 9 of the caller's friends
+      tags:
+      - Direct messages
+  /api/v1/dms/{channelId}:
+    get:
+      operationId: get_1
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectChannelView"
+          description: OK
+      summary: One of the caller's conversations
+      tags:
+      - Direct messages
+    patch:
+      operationId: rename_1
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GroupName"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectChannelView"
+          description: OK
+      summary: Rename a group conversation (any member); an empty name clears it
+      tags:
+      - Direct messages
+  /api/v1/dms/{channelId}/participants/{userId}:
+    delete:
+      operationId: removeParticipant
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: userId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+      summary: "Leave a group conversation (your own id) or, as its owner, remove\
+        \ someone"
+      tags:
+      - Direct messages
+    put:
+      operationId: addParticipant
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: userId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectChannelView"
+          description: OK
+      summary: Add one of the caller's friends to a group conversation (at most 10
+        people)
+      tags:
+      - Direct messages
   /api/v1/invites/{token}:
     get:
       operationId: preview
@@ -540,6 +687,104 @@ paths:
       summary: Leave a server (not allowed for the owner)
       tags:
       - Servers
+  /api/v1/me/username:
+    put:
+      operationId: changeUsername
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UsernameChange"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+          description: OK
+      summary: Change the username (2-32 of a-z 0-9 _ .); 409 username_taken if someone
+        has it
+      tags:
+      - Me
+  /api/v1/relationships:
+    get:
+      operationId: list_2
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RelationshipView"
+          description: OK
+      summary: "Friends, pending requests both ways and the caller's blocks, newest\
+        \ first"
+      tags:
+      - Relationships
+    post:
+      operationId: request
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FriendRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RelationshipView"
+          description: OK
+      summary: Send a friend request by username (accepts theirs if they already asked
+        you)
+      tags:
+      - Relationships
+  /api/v1/relationships/{userId}:
+    delete:
+      operationId: remove
+      parameters:
+      - in: path
+        name: userId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+      summary: "Unfriend, cancel or decline a request, or unblock. Idempotent"
+      tags:
+      - Relationships
+    put:
+      operationId: set
+      parameters:
+      - in: path
+        name: userId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetRelationship"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RelationshipView"
+          description: OK
+      summary: "FRIEND: send a friend request or accept theirs (returns OUTGOING or\
+        \ FRIEND). BLOCKED: block them, which ends the friendship and pending requests.\
+        \ Idempotent."
+      tags:
+      - Relationships
   /api/v1/servers:
     get:
       operationId: listMine
@@ -752,7 +997,7 @@ paths:
       - Invites
   /api/v1/servers/{serverId}/members:
     get:
-      operationId: list_2
+      operationId: list_4
       parameters:
       - in: path
         name: serverId
@@ -774,7 +1019,7 @@ paths:
       - Members
   /api/v1/servers/{serverId}/members/{userId}:
     delete:
-      operationId: remove
+      operationId: remove_1
       parameters:
       - in: path
         name: serverId
@@ -881,20 +1126,45 @@ components:
           type: string
           enum:
           - TEXT
+          - DM
+          - GROUP_DM
         name:
-          type: string
+          type:
+          - string
+          - "null"
+          description: Null for 1:1 and unnamed group direct messages
         position:
           type: integer
           format: int32
         serverId:
-          type: string
+          type:
+          - string
+          - "null"
           format: uuid
+          description: Null for direct messages
       required:
       - id
       - kind
-      - name
       - position
-      - serverId
+    CreateGroup:
+      type: object
+      properties:
+        name:
+          type:
+          - string
+          - "null"
+          description: Optional group name
+          maxLength: 100
+          minLength: 0
+        userIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 9
+          minItems: 2
+      required:
+      - userIds
     CreateInvite:
       type: object
       properties:
@@ -940,6 +1210,47 @@ components:
       required:
       - headerName
       - token
+    DirectChannelView:
+      type: object
+      properties:
+        createdAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+          - TEXT
+          - DM
+          - GROUP_DM
+        lastMessageAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+          description: "Last message, or null"
+        name:
+          type:
+          - string
+          - "null"
+          description: "Group name, or null (clients then list the people)"
+        ownerId:
+          type:
+          - string
+          - "null"
+          format: uuid
+          description: Group owner; null for 1:1
+        participants:
+          type: array
+          items:
+            $ref: "#/components/schemas/UserSummary"
+      required:
+      - createdAt
+      - id
+      - kind
+      - participants
     EventPage:
       type: object
       properties:
@@ -958,6 +1269,25 @@ components:
       - hasMore
       - head
       - nextAfter
+    FriendRequest:
+      type: object
+      properties:
+        username:
+          type: string
+          maxLength: 33
+          minLength: 0
+      required:
+      - username
+    GroupName:
+      type: object
+      properties:
+        name:
+          type:
+          - string
+          - "null"
+          description: New name; empty or null clears it
+          maxLength: 100
+          minLength: 0
     Head:
       type: object
       properties:
@@ -1157,6 +1487,14 @@ components:
       - reactions
       - seq
       - version
+    OpenDirect:
+      type: object
+      properties:
+        userId:
+          type: string
+          format: uuid
+      required:
+      - userId
     ProviderResponse:
       type: object
       properties:
@@ -1201,6 +1539,25 @@ components:
       - displayName
       - email
       - password
+    RelationshipView:
+      type: object
+      properties:
+        since:
+          type: string
+          format: date-time
+        type:
+          type: string
+          enum:
+          - FRIEND
+          - INCOMING
+          - OUTGOING
+          - BLOCKED
+        user:
+          $ref: "#/components/schemas/UserSummary"
+      required:
+      - since
+      - type
+      - user
     RoleChange:
       type: object
       properties:
@@ -1278,6 +1635,16 @@ components:
       - joinedAt
       - myRole
       - name
+    SetRelationship:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+          - FRIEND
+          - BLOCKED
+      required:
+      - type
     UserProfile:
       type: object
       properties:
@@ -1297,6 +1664,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/LinkedIdentity"
+        username:
+          type: string
       required:
       - createdAt
       - displayName
@@ -1304,6 +1673,30 @@ components:
       - hasPassword
       - id
       - identities
+      - username
+    UserSummary:
+      type: object
+      properties:
+        displayName:
+          type: string
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+      required:
+      - displayName
+      - id
+      - username
+    UsernameChange:
+      type: object
+      properties:
+        username:
+          type: string
+          maxLength: 33
+          minLength: 0
+      required:
+      - username
   securitySchemes:
     session:
       in: cookie

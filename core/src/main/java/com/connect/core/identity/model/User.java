@@ -26,6 +26,9 @@ public class User {
     @Column(name = "display_name", nullable = false, length = DISPLAY_NAME_MAX)
     private String displayName;
 
+    @Column(nullable = false, length = 32)
+    private String username;
+
     @Column(name = "password_hash")
     private String passwordHash;
 
@@ -39,7 +42,8 @@ public class User {
         // for JPA
     }
 
-    private User(String email, String displayName, String passwordHash, Instant now) {
+    private User(String email, String username, String displayName, String passwordHash, Instant now) {
+        this.username = username;
         this.email = normalizeEmail(email);
         this.displayName = normalizeDisplayName(displayName);
         this.passwordHash = passwordHash;
@@ -47,12 +51,13 @@ public class User {
         this.updatedAt = now;
     }
 
-    public static User withPassword(String email, String displayName, String passwordHash, Instant now) {
-        return new User(email, displayName, Objects.requireNonNull(passwordHash), now);
+    public static User withPassword(String email, String username, String displayName, String passwordHash,
+            Instant now) {
+        return new User(email, username, displayName, Objects.requireNonNull(passwordHash), now);
     }
 
-    public static User externalOnly(String email, String displayName, Instant now) {
-        return new User(email, displayName, null, now);
+    public static User externalOnly(String email, String username, String displayName, Instant now) {
+        return new User(email, username, displayName, null, now);
     }
 
     public static String normalizeEmail(String email) {
@@ -70,6 +75,15 @@ public class User {
 
     public String getEmail() {
         return email;
+    }
+
+    public String getUsername() {
+        return username;
+    }
+
+    public void changeUsername(String normalizedUsername, Instant now) {
+        this.username = normalizedUsername;
+        this.updatedAt = now;
     }
 
     public String getDisplayName() {

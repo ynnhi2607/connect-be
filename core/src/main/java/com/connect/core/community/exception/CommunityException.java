@@ -65,6 +65,52 @@ public final class CommunityException extends DomainException {
                 "This invite is invalid or has expired.");
     }
 
+    /** A block exists between the two people in a 1:1 direct message; it stays readable. */
+    public static CommunityException directMessageBlocked() {
+        return new CommunityException(ErrorCategory.FORBIDDEN, "dm_blocked",
+                "You cannot send messages in this conversation.");
+    }
+
+    /** Neither friends nor sharing a server, or a block exists. Generic on purpose. */
+    public static CommunityException directMessageNotAllowed() {
+        return new CommunityException(ErrorCategory.FORBIDDEN, "dm_not_allowed",
+                "You cannot start a conversation with this user.");
+    }
+
+    public static CommunityException userNotFound() {
+        return new CommunityException(ErrorCategory.NOT_FOUND, "user_not_found", "User not found.");
+    }
+
+    public static CommunityException cannotTargetSelf() {
+        return new CommunityException(ErrorCategory.VALIDATION, "cannot_target_self",
+                "You cannot start a conversation with yourself.");
+    }
+
+    public static CommunityException notFriends() {
+        return new CommunityException(ErrorCategory.FORBIDDEN, "not_friends",
+                "You can only add friends to a group conversation.");
+    }
+
+    public static CommunityException groupSize(int min, int max) {
+        return new CommunityException(ErrorCategory.VALIDATION, "group_size",
+                "A group conversation has " + min + " to " + max + " people including you.");
+    }
+
+    public static CommunityException groupFull(int max) {
+        return new CommunityException(ErrorCategory.CONFLICT, "group_full",
+                "A group conversation holds at most " + max + " people.");
+    }
+
+    public static CommunityException notAGroup() {
+        return new CommunityException(ErrorCategory.CONFLICT, "not_a_group",
+                "Only group conversations have members to add, remove or a name.");
+    }
+
+    public static CommunityException notGroupOwner() {
+        return new CommunityException(ErrorCategory.FORBIDDEN, "not_group_owner",
+                "Only the group owner can remove people.");
+    }
+
     public static CommunityException inviteNotFound() {
         return new CommunityException(ErrorCategory.NOT_FOUND, "invite_not_found", "Invite not found.");
     }

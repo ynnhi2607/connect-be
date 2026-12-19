@@ -25,10 +25,12 @@ public class Channel {
     @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     private UUID id;
 
-    @Column(name = "server_id", nullable = false, updatable = false)
+    /** Null for direct messages. */
+    @Column(name = "server_id", updatable = false)
     private UUID serverId;
 
-    @Column(nullable = false, length = NAME_MAX)
+    /** Null for 1:1 direct messages and unnamed group DMs. */
+    @Column(length = NAME_MAX)
     private String name;
 
     @Enumerated(EnumType.STRING)
@@ -41,6 +43,10 @@ public class Channel {
     /** Advanced only by SQL under a row lock (phase 1b); JPA must never write it back. */
     @Column(name = "event_head", nullable = false, insertable = false, updatable = false)
     private long eventHead;
+
+    /** Group DMs only: who may remove participants. */
+    @Column(name = "owner_id")
+    private UUID ownerId;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -65,6 +71,28 @@ public class Channel {
     public static Optional<String> normalizeName(String raw) {
         String name = raw.strip().toLowerCase(Locale.ROOT).replaceAll("\\s+", "-").replaceAll("-{2,}", "-");
         return VALID_NAME.matcher(name).matches() ? Optional.of(name) : Optional.empty();
+    }
+
+    /** A direct message channel (no server). */
+    public static Channel direct(ChannelKind kind, String name, UUID ownerId, Instant now) {
+        if (!kind.isDirect()) {
+            throw new IllegalArgumentException("Not a direct message kind: " + kind);
+        }
+        Channel channel = new Channel(null, name, kind, 0, now);
+        channel.ownerId = ownerId;
+        return channel;
+    }
+
+    public void transferOwnership(UUID newOwnerId) {
+        this.ownerId = newOwnerId;
+    }
+
+    public UUID getOwnerId() {
+        return ownerId;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
     }
 
     public void rename(String normalizedName) {

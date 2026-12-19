@@ -37,6 +37,11 @@ final class Frames {
         return write(frame);
     }
 
+    /** Ephemeral "refetch {topic}" hint; carries no state. */
+    static String hint(String topic) {
+        return write(Map.of("type", "hint", "topic", topic));
+    }
+
     static String pong() {
         return "{\"type\":\"pong\"}";
     }

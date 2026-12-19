@@ -58,7 +58,7 @@ public class ChannelService {
 
     @Transactional
     public ChannelView rename(UUID actorId, UUID channelId, String rawName) {
-        Channel channel = access.requireChannel(channelId, actorId);
+        Channel channel = access.requireServerChannel(channelId, actorId);
         access.requireModerator(channel.getServerId(), actorId);
         String name = Channel.normalizeName(rawName).orElseThrow(CommunityException::invalidChannelName);
         if (!name.equals(channel.getName())) {
@@ -77,7 +77,7 @@ public class ChannelService {
      */
     @Transactional
     public void delete(UUID actorId, UUID channelId) {
-        Channel channel = access.requireChannel(channelId, actorId);
+        Channel channel = access.requireServerChannel(channelId, actorId);
         access.requireModerator(channel.getServerId(), actorId);
         servers.lockById(channel.getServerId());
         if (channels.countByServerId(channel.getServerId()) <= 1) {

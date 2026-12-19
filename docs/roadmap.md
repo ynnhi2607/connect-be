@@ -20,7 +20,9 @@ where the project deliberately deviates from the spec.
 | 1 | Servers, channels, roles, invites; idempotent transactional send; keyset history; edit/delete/reactions | T01–T06 | Done |
 | 2 | Native WebSocket gateway, snapshot + catch-up, bounded per-session queues | T11, T13, T17 | Done |
 | 3 | Transactional outbox, Kafka, Redis fan-out, two nodes, consumer inbox, `lite` profile | T07–T12 | Done |
-| 4 | Friends, blocks, DMs/group DMs, presence, typing, read state, notifications, rate limiting, revocation | T14, T15 | |
+| 4a | Usernames, friends, blocks, 1:1 and group DMs (DMs are server-less channels), per-user realtime hints | Crossing requests, block privacy, DM access and revocation tests | Done |
+| 4b | Presence, typing, read state, unread counts, mention notifications | | |
+| 4c | Rate limiting (Redis token bucket), Redis outage policy, revocation hardening | T14, T15 | |
 | 5a | 1:1 calls with plain WebRTC (own signalling over the gateway, coturn) | Call across NATs; blocked users cannot call | |
 | 5b | Voice channels and screen share through a LiveKit SFU | 3+ participants; revoking membership disconnects | |
 | 6 | Observability (Prometheus, Grafana, OTel), k6 load tests, fault lab | Raw benchmark reports committed | |

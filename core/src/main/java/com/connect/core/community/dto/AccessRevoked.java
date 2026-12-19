@@ -18,4 +18,8 @@ public sealed interface AccessRevoked {
 
     record ChannelDeleted(UUID serverId, UUID channelId) implements AccessRevoked {
     }
+
+    /** The user left or was removed from a group direct message. */
+    record ParticipantRemoved(UUID channelId, UUID userId) implements AccessRevoked {
+    }
 }

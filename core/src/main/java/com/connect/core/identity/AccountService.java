@@ -29,13 +29,15 @@ public class AccountService {
     private final UserRepository users;
     private final UserIdentityRepository identities;
     private final PasswordEncoder passwordEncoder;
+    private final Usernames usernames;
     private final Clock clock;
 
     public AccountService(UserRepository users, UserIdentityRepository identities, PasswordEncoder passwordEncoder,
-            Clock clock) {
+            Usernames usernames, Clock clock) {
         this.users = users;
         this.identities = identities;
         this.passwordEncoder = passwordEncoder;
+        this.usernames = usernames;
         this.clock = clock;
     }
 
@@ -53,13 +55,50 @@ public class AccountService {
         if (users.existsByEmail(normalizedEmail)) {
             throw IdentityException.emailTaken();
         }
-        User user = User.withPassword(normalizedEmail, displayName, passwordEncoder.encode(rawPassword),
-                clock.instant());
+        User user = User.withPassword(normalizedEmail, usernames.generate(displayName), displayName,
+                passwordEncoder.encode(rawPassword), clock.instant());
         try {
             return users.saveAndFlush(user).getId();
         } catch (DataIntegrityViolationException raceLost) {
-            throw IdentityException.emailTaken();
+            throw violates(raceLost, "users_username_key")
+                    ? IdentityException.usernameTaken()
+                    : IdentityException.emailTaken();
         }
+    }
+
+    /**
+     * Changes the caller's username. A concurrent claim of the same name is decided by the unique
+     * constraint; the loser gets {@code username_taken}.
+     */
+    @Transactional
+    public UserProfile changeUsername(UUID userId, String rawUsername) {
+        String username = usernames.require(rawUsername);
+        User user = users.findById(userId).orElseThrow(IdentityException::userNotFound);
+        if (!username.equals(user.getUsername())) {
+            if (users.existsByUsername(username)) {
+                throw IdentityException.usernameTaken();
+            }
+            user.changeUsername(username, clock.instant());
+            try {
+                users.saveAndFlush(user);
+            } catch (DataIntegrityViolationException raceLost) {
+                throw IdentityException.usernameTaken();
+            }
+        }
+        return profile(userId);
+    }
+
+    /** Resolves a username typed by someone (with or without a leading {@code @}). */
+    @Transactional(readOnly = true)
+    public Optional<UserSummary> findByUsername(String rawUsername) {
+        return Usernames.normalize(rawUsername)
+                .flatMap(users::findByUsername)
+                .map(user -> new UserSummary(user.getId(), user.getUsername(), user.getDisplayName()));
+    }
+
+    static boolean violates(DataIntegrityViolationException failure, String constraint) {
+        String message = failure.getMostSpecificCause().getMessage();
+        return message != null && message.contains(constraint);
     }
 
     /**
@@ -81,7 +120,7 @@ public class AccountService {
         }
         return users.findAllById(Set.copyOf(userIds)).stream()
                 .collect(Collectors.toUnmodifiableMap(User::getId,
-                        user -> new UserSummary(user.getId(), user.getDisplayName())));
+                        user -> new UserSummary(user.getId(), user.getUsername(), user.getDisplayName())));
     }
 
     @Transactional(readOnly = true)
@@ -90,8 +129,8 @@ public class AccountService {
         var linked = identities.findByUserIdOrderByLinkedAt(userId).stream()
                 .map(identity -> new UserProfile.LinkedIdentity(identity.getProvider(), identity.getLinkedAt()))
                 .toList();
-        return new UserProfile(user.getId(), user.getEmail(), user.getDisplayName(), user.hasPassword(), linked,
-                user.getCreatedAt());
+        return new UserProfile(user.getId(), user.getEmail(), user.getUsername(), user.getDisplayName(),
+                user.hasPassword(), linked, user.getCreatedAt());
     }
 
     /** Removes an external identity unless it is the user's last way to sign in. */

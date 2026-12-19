@@ -3,6 +3,7 @@ package com.connect.api.realtime;
 import com.connect.core.community.dto.AccessRevoked;
 import com.connect.stream.LiveChannels;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -55,7 +56,8 @@ class LiveEventSubscriber implements MessageListener, SmartLifecycle, Disposable
         container.setConnectionFactory(connectionFactory);
         container.setTaskExecutor(dispatcher);
         container.setMessageListeners(Map.of(this,
-                List.of(new PatternTopic(LiveChannels.LIVE_PATTERN), new ChannelTopic(LiveChannels.CONTROL))));
+                List.of(new PatternTopic(LiveChannels.LIVE_PATTERN), new ChannelTopic(LiveChannels.CONTROL),
+                        new ChannelTopic(LiveChannels.HINTS))));
     }
 
     @Override
@@ -68,6 +70,11 @@ class LiveEventSubscriber implements MessageListener, SmartLifecycle, Disposable
                 registry.deliver(channelId, Frame.durable(Frames.event(body)));
             } else if (LiveChannels.CONTROL.equals(channel)) {
                 RealtimeRelay.apply(registry, parseControl(json.readTree(body)));
+            } else if (LiveChannels.HINTS.equals(channel)) {
+                JsonNode hint = json.readTree(body);
+                List<UUID> userIds = new ArrayList<>();
+                hint.path("userIds").forEach(id -> userIds.add(UUID.fromString(id.asString())));
+                registry.notifyUsers(userIds, Frame.ephemeral(Frames.hint(hint.path("topic").asString())));
             }
         } catch (IllegalArgumentException | JacksonException malformed) {
             log.warn("Ignoring malformed message on {}", channel, malformed);
@@ -80,6 +87,8 @@ class LiveEventSubscriber implements MessageListener, SmartLifecycle, Disposable
             case "server_deleted" -> new AccessRevoked.ServerDeleted(uuid(message, "serverId"));
             case "channel_deleted" ->
                     new AccessRevoked.ChannelDeleted(uuid(message, "serverId"), uuid(message, "channelId"));
+            case "participant_removed" ->
+                    new AccessRevoked.ParticipantRemoved(uuid(message, "channelId"), uuid(message, "userId"));
             default -> throw new IllegalArgumentException("Unknown control message " + message.path("kind"));
         };
     }
