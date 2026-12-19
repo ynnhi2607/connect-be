@@ -22,6 +22,8 @@ public final class LiveChannels {
     public static final String PRESENCE = "relay:presence";
     /** Typing indicators {@code {"channelId","userId","displayName"}}. */
     public static final String TYPING = "relay:typing";
+    /** Call signalling {@code {"userId","connectionId","exceptConnectionId","frame"}} to specific sockets. */
+    public static final String CALLS = "relay:calls";
 
     private LiveChannels() {
     }

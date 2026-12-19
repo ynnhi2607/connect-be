@@ -51,10 +51,11 @@ class RealtimeHandler extends TextWebSocketHandler {
     private final CommunityDirectory directory;
     private final PresenceTracker presence;
     private final StringRedisTemplate redis;
+    private final CallSignaling calls;
 
     RealtimeHandler(ConnectionRegistry registry, ChannelService channels, ChannelEventService events,
             RealtimeProperties properties, AccountService accounts, CommunityDirectory directory,
-            PresenceTracker presence, StringRedisTemplate redis) {
+            PresenceTracker presence, StringRedisTemplate redis, CallSignaling calls) {
         this.registry = registry;
         this.channels = channels;
         this.events = events;
@@ -63,6 +64,7 @@ class RealtimeHandler extends TextWebSocketHandler {
         this.directory = directory;
         this.presence = presence;
         this.redis = redis;
+        this.calls = calls;
     }
 
     @Override
@@ -106,6 +108,8 @@ class RealtimeHandler extends TextWebSocketHandler {
             case "unsubscribe" -> withChannel(connection, frame, channelId -> registry.unsubscribe(connection, channelId));
             case "watch" -> watch(connection, frame);
             case "typing" -> withChannel(connection, frame, channelId -> typing(connection, channelId));
+            case "call.start", "call.accept", "call.decline", "call.hangup", "call.signal" ->
+                    calls.handle(connection, frame.path("type").asString(), frame);
             default -> protocolError(connection, "unknown_type", "Unknown frame type.", null);
         }
     }
@@ -212,6 +216,7 @@ class RealtimeHandler extends TextWebSocketHandler {
             connection.close(status);
             registry.unregister(connection);
             presence.disconnected(connection);
+            calls.connectionClosed(connection);
         }
     }
 

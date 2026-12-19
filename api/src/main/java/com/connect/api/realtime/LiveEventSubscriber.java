@@ -58,7 +58,8 @@ class LiveEventSubscriber implements MessageListener, SmartLifecycle, Disposable
         container.setMessageListeners(Map.of(this,
                 List.of(new PatternTopic(LiveChannels.LIVE_PATTERN), new ChannelTopic(LiveChannels.CONTROL),
                         new ChannelTopic(LiveChannels.HINTS), new ChannelTopic(LiveChannels.ACTIVITY),
-                        new ChannelTopic(LiveChannels.PRESENCE), new ChannelTopic(LiveChannels.TYPING))));
+                        new ChannelTopic(LiveChannels.PRESENCE), new ChannelTopic(LiveChannels.TYPING),
+                        new ChannelTopic(LiveChannels.CALLS))));
     }
 
     @Override
@@ -85,6 +86,10 @@ class LiveEventSubscriber implements MessageListener, SmartLifecycle, Disposable
                 UUID userId = uuid(typing, "userId");
                 registry.deliverTyping(channelId, userId, Frame.ephemeral(
                         Frames.typing(channelId, userId, typing.path("displayName").asString())));
+            } else if (LiveChannels.CALLS.equals(channel)) {
+                JsonNode envelope = json.readTree(body);
+                registry.deliverToUser(uuid(envelope, "userId"), envelope.path("connectionId").asString(),
+                        envelope.path("exceptConnectionId").asString(), Frame.durable(envelope.path("frame").asString()));
             } else if (LiveChannels.HINTS.equals(channel)) {
                 JsonNode hint = json.readTree(body);
                 List<UUID> userIds = new ArrayList<>();

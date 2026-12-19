@@ -20,6 +20,7 @@ import org.testcontainers.utility.DockerImageName;
         "app.security.frontend-url=" + IntegrationTest.FRONTEND,
         "app.realtime.session-check-interval=500ms",
         "app.realtime.subscription-audit-interval=500ms",
+        "app.calls.ring-timeout=3s",
         // Most suites send bursts from one IP and user; RateLimitTests enables limits in its own context.
         "app.rate-limit.enabled=false",
         "spring.security.oauth2.client.registration.google.client-id=connect-test",
