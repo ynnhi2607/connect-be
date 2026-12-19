@@ -1,6 +1,7 @@
 package com.connect.api.realtime;
 
 import jakarta.annotation.PreDestroy;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -26,10 +27,13 @@ class ConnectionRegistry {
     private final Map<UUID, Set<ClientConnection>> byChannel = new ConcurrentHashMap<>();
     private final RealtimeProperties properties;
     private final ObjectProvider<SessionRepository<?>> sessions;
+    private final PresenceTracker presence;
 
-    ConnectionRegistry(RealtimeProperties properties, ObjectProvider<SessionRepository<?>> sessions) {
+    ConnectionRegistry(RealtimeProperties properties, ObjectProvider<SessionRepository<?>> sessions,
+            PresenceTracker presence) {
         this.properties = properties;
         this.sessions = sessions;
+        this.presence = presence;
     }
 
     /** @return false when the user already has the maximum number of sockets */
@@ -73,9 +77,50 @@ class ConnectionRegistry {
         return delivered;
     }
 
+    /** Forwards "new message in a channel" to sockets watching that server. */
+    void deliverActivity(UUID serverId, Frame frame) {
+        connections.values().stream().filter(c -> c.watchedServers().contains(serverId)).forEach(c -> c.offer(frame));
+    }
+
+    /** Forwards a typing signal to the channel's subscribers, except the typist's own sockets. */
+    void deliverTyping(UUID channelId, UUID typistId, Frame frame) {
+        Set<ClientConnection> subscribers = byChannel.get(channelId);
+        if (subscribers != null) {
+            subscribers.stream().filter(c -> !c.userId().equals(typistId)).forEach(c -> c.offer(frame));
+        }
+    }
+
+    /** A presence transition from any node: pushed to local sockets watching that person, once. */
+    void presenceChanged(UUID userId, String status) {
+        for (ClientConnection connection : connections.values()) {
+            if (connection.watchedUsers().contains(userId) && connection.presenceChanged(userId, status)) {
+                connection.offer(Frame.ephemeral(Frames.presence(userId, status)));
+            }
+        }
+    }
+
+    /**
+     * Keeps this node's sockets alive in the presence store and repairs missed transitions (a node that
+     * crashed never announced its users going offline): re-reads everyone watched here and pushes only
+     * differences.
+     */
+    @Scheduled(fixedDelayString = "${app.realtime.presence-refresh-interval:20s}")
+    void presenceTick() {
+        presence.refresh(connections.values());
+        reconcilePresence();
+    }
+
+    void reconcilePresence() {
+        Set<UUID> watched = new HashSet<>();
+        connections.values().forEach(c -> watched.addAll(c.watchedUsers()));
+        presence.statuses(watched).forEach(this::presenceChanged);
+    }
+
     /** Ends the user's subscriptions to channels of a server they no longer belong to. */
     void revokeMember(UUID serverId, UUID userId, String reason) {
         drop(c -> c.userId().equals(userId), serverId::equals, reason);
+        connections.values().stream().filter(c -> c.userId().equals(userId))
+                .forEach(c -> c.watchedServers().remove(serverId));
     }
 
     /** Ends one user's subscription to one channel (removed from a group direct message). */
@@ -96,6 +141,7 @@ class ConnectionRegistry {
 
     void dropServer(UUID serverId, String reason) {
         drop(c -> true, serverId::equals, reason);
+        connections.values().forEach(c -> c.watchedServers().remove(serverId));
     }
 
     void dropChannel(UUID channelId, String reason) {

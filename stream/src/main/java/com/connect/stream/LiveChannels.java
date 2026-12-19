@@ -16,6 +16,12 @@ public final class LiveChannels {
     public static final String CONTROL = "relay:control";
     /** Per-user "refetch" hints ({@code {"topic":..., "userIds":[...]}}), ephemeral. */
     public static final String HINTS = "relay:hints";
+    /** "A server channel has a new message": {@code {"serverId","channelId"}}, to sockets watching the server. */
+    public static final String ACTIVITY = "relay:activity";
+    /** Presence transitions {@code {"userId","status"}}. */
+    public static final String PRESENCE = "relay:presence";
+    /** Typing indicators {@code {"channelId","userId","displayName"}}. */
+    public static final String TYPING = "relay:typing";
 
     private LiveChannels() {
     }

@@ -1,7 +1,9 @@
 package com.connect.stream;
 
 import com.connect.core.activity.ActivityProjector;
+import com.connect.core.community.CommunityDirectory;
 import com.connect.core.community.DirectMessageService;
+import com.connect.core.notification.MentionNotifier;
 import com.connect.core.messaging.Outbox;
 import java.time.Clock;
 import java.util.List;
@@ -50,9 +52,14 @@ public class StreamAutoConfiguration {
     }
 
     @Bean
-    DirectMessageHints directMessageHints(DirectMessageService directMessages, StringRedisTemplate redis,
-            JsonMapper json) {
-        return new DirectMessageHints(directMessages, redis, json);
+    ActivityHints activityHints(DirectMessageService directMessages, CommunityDirectory directory,
+            StringRedisTemplate redis, JsonMapper json) {
+        return new ActivityHints(directMessages, directory, redis, json);
+    }
+
+    @Bean
+    MentionNotifications mentionNotifications(MentionNotifier notifier, StringRedisTemplate redis, JsonMapper json) {
+        return new MentionNotifications(notifier, redis, json);
     }
 
     @Bean

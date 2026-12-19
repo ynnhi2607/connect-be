@@ -57,7 +57,8 @@ class LiveEventSubscriber implements MessageListener, SmartLifecycle, Disposable
         container.setTaskExecutor(dispatcher);
         container.setMessageListeners(Map.of(this,
                 List.of(new PatternTopic(LiveChannels.LIVE_PATTERN), new ChannelTopic(LiveChannels.CONTROL),
-                        new ChannelTopic(LiveChannels.HINTS))));
+                        new ChannelTopic(LiveChannels.HINTS), new ChannelTopic(LiveChannels.ACTIVITY),
+                        new ChannelTopic(LiveChannels.PRESENCE), new ChannelTopic(LiveChannels.TYPING))));
     }
 
     @Override
@@ -70,6 +71,20 @@ class LiveEventSubscriber implements MessageListener, SmartLifecycle, Disposable
                 registry.deliver(channelId, Frame.durable(Frames.event(body)));
             } else if (LiveChannels.CONTROL.equals(channel)) {
                 RealtimeRelay.apply(registry, parseControl(json.readTree(body)));
+            } else if (LiveChannels.ACTIVITY.equals(channel)) {
+                JsonNode activity = json.readTree(body);
+                UUID serverId = uuid(activity, "serverId");
+                registry.deliverActivity(serverId,
+                        Frame.ephemeral(Frames.activity(serverId, uuid(activity, "channelId"))));
+            } else if (LiveChannels.PRESENCE.equals(channel)) {
+                JsonNode change = json.readTree(body);
+                registry.presenceChanged(uuid(change, "userId"), change.path("status").asString());
+            } else if (LiveChannels.TYPING.equals(channel)) {
+                JsonNode typing = json.readTree(body);
+                UUID channelId = uuid(typing, "channelId");
+                UUID userId = uuid(typing, "userId");
+                registry.deliverTyping(channelId, userId, Frame.ephemeral(
+                        Frames.typing(channelId, userId, typing.path("displayName").asString())));
             } else if (LiveChannels.HINTS.equals(channel)) {
                 JsonNode hint = json.readTree(body);
                 List<UUID> userIds = new ArrayList<>();

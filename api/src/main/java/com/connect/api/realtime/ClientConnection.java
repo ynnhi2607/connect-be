@@ -3,6 +3,7 @@ package com.connect.api.realtime;
 import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
@@ -40,6 +41,15 @@ final class ClientConnection {
 
     /** channelId -> serverId of each live subscription. */
     private final Map<UUID, UUID> subscriptions = new ConcurrentHashMap<>();
+    /** Servers whose channel activity this socket receives (membership checked when watching). */
+    private final Set<UUID> watchedServers = ConcurrentHashMap.newKeySet();
+    /** People whose presence this socket receives (visibility checked when watching). */
+    private final Set<UUID> watchedUsers = ConcurrentHashMap.newKeySet();
+    /** Last presence sent per watched person, so only changes are pushed. */
+    private final Map<UUID, String> sentPresence = new ConcurrentHashMap<>();
+    /** Last typing signal per channel, for the server-side throttle. */
+    private final Map<UUID, Long> lastTyping = new ConcurrentHashMap<>();
+    private volatile String displayName = "";
     private final AtomicLong droppedEphemeral = new AtomicLong();
     private volatile long lastSeenNanos = System.nanoTime();
     private volatile int protocolErrors;
@@ -184,6 +194,47 @@ final class ClientConnection {
 
     Map<UUID, UUID> subscriptions() {
         return subscriptions;
+    }
+
+    Set<UUID> watchedServers() {
+        return watchedServers;
+    }
+
+    Set<UUID> watchedUsers() {
+        return watchedUsers;
+    }
+
+    /** Replaces the watch lists (each watch frame states the full set). */
+    void watch(Set<UUID> servers, Set<UUID> users) {
+        watchedServers.retainAll(servers);
+        watchedServers.addAll(servers);
+        watchedUsers.retainAll(users);
+        watchedUsers.addAll(users);
+        sentPresence.keySet().retainAll(users);
+    }
+
+    /** @return true if {@code status} differs from what this socket last saw for {@code userId} */
+    boolean presenceChanged(UUID userId, String status) {
+        return !status.equals(sentPresence.put(userId, status));
+    }
+
+    /** At most one typing signal per channel per {@code intervalNanos}. */
+    boolean allowTyping(UUID channelId, long intervalNanos) {
+        long now = System.nanoTime();
+        Long previous = lastTyping.get(channelId);
+        if (previous != null && now - previous < intervalNanos) {
+            return false;
+        }
+        lastTyping.put(channelId, now);
+        return true;
+    }
+
+    String displayName() {
+        return displayName;
+    }
+
+    void displayName(String name) {
+        this.displayName = name;
     }
 
     long droppedEphemeral() {
