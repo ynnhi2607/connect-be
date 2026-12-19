@@ -191,6 +191,34 @@ public class DirectMessageService {
         notice(everyone);
     }
 
+    /**
+     * The other person of a 1:1 conversation the caller may call: they must be a participant, and a
+     * block in either direction forbids calling (like writing). Groups cannot be called (phase 5b adds
+     * voice channels for many people).
+     */
+    @Transactional(readOnly = true)
+    public UserSummary callPeer(UUID actorId, UUID channelId) {
+        Channel channel = channels.findById(channelId).orElseThrow(CommunityException::channelNotFound);
+        if (!channel.getKind().isDirect() || !participants.isParticipant(channelId, actorId)) {
+            throw CommunityException.channelNotFound();
+        }
+        if (channel.getKind() != ChannelKind.DM) {
+            throw CommunityException.notADirectConversation();
+        }
+        UUID peerId = participants.participants(channelId).stream()
+                .filter(id -> !id.equals(actorId))
+                .findFirst()
+                .orElseThrow(CommunityException::channelNotFound);
+        if (relationships.blockedEitherWay(actorId, peerId)) {
+            throw CommunityException.directMessageBlocked();
+        }
+        UserSummary peer = accounts.summaries(List.of(peerId)).get(peerId);
+        if (peer == null) {
+            throw CommunityException.userNotFound();
+        }
+        return peer;
+    }
+
     /** Participants of a direct message channel; empty for server channels or unknown ids. */
     @Transactional(readOnly = true)
     public List<UUID> participantsOf(UUID channelId) {

@@ -76,6 +76,20 @@ paths:
       summary: Create a password account and start a session
       tags:
       - Auth
+  /api/v1/calls/ice-servers:
+    get:
+      operationId: iceServers
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IceConfiguration"
+          description: OK
+      summary: STUN/TURN servers for RTCPeerConnection; TURN credentials are short-lived
+        and per user
+      tags:
+      - Calls
   /api/v1/channels/{channelId}:
     delete:
       operationId: delete_1
@@ -1375,6 +1389,38 @@ components:
           type: string
       required:
       - head
+    IceConfiguration:
+      type: object
+      properties:
+        iceServers:
+          type: array
+          items:
+            $ref: "#/components/schemas/IceServer"
+        ttlSeconds:
+          type: integer
+          format: int64
+      required:
+      - iceServers
+      - ttlSeconds
+    IceServer:
+      type: object
+      properties:
+        credential:
+          type:
+          - string
+          - "null"
+          description: TURN only
+        urls:
+          type: array
+          items:
+            type: string
+        username:
+          type:
+          - string
+          - "null"
+          description: TURN only
+      required:
+      - urls
     InvitePreview:
       type: object
       properties:

@@ -15,7 +15,7 @@ public record RealtimeProperties(
         @DefaultValue("262144") long maxQueuedBytes,
         @DefaultValue("50") int maxSubscriptionsPerConnection,
         @DefaultValue("8") int maxConnectionsPerUser,
-        @DefaultValue("8192") int maxInboundFrameBytes,
+        @DefaultValue("32768") int maxInboundFrameBytes,
         @DefaultValue("60s") Duration idleTimeout,
         @DefaultValue("10") int maxProtocolErrors,
         @DefaultValue("60s") Duration presenceTtl,

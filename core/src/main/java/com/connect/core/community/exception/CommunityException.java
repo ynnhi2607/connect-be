@@ -106,6 +106,11 @@ public final class CommunityException extends DomainException {
                 "Only group conversations have members to add, remove or a name.");
     }
 
+    public static CommunityException notADirectConversation() {
+        return new CommunityException(ErrorCategory.CONFLICT, "not_a_direct_conversation",
+                "Calls are only possible in one-to-one conversations.");
+    }
+
     public static CommunityException notGroupOwner() {
         return new CommunityException(ErrorCategory.FORBIDDEN, "not_group_owner",
                 "Only the group owner can remove people.");

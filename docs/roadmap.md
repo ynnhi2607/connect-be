@@ -23,7 +23,7 @@ where the project deliberately deviates from the spec.
 | 4a | Usernames, friends, blocks, 1:1 and group DMs (DMs are server-less channels), per-user realtime hints | Crossing requests, block privacy, DM access and revocation tests | Done |
 | 4b | Presence, typing, read state, unread counts, mention notifications, authorised watch lists | Monotonic capped read state, inbox-deduplicated mentions, presence transitions across sockets, typing throttle | Done |
 | 4c | Rate limiting (Redis token buckets, degraded local mode), Redis outage policy, revocation audit | T14, T15 | Done |
-| 5a | 1:1 calls with plain WebRTC (own signalling over the gateway, coturn) | Call across NATs; blocked users cannot call | |
+| 5a | 1:1 calls with plain WebRTC (own signalling over the gateway, coturn) | Call across NATs; blocked users cannot call | Done in code; cross-NAT check with TURN pending on the VM |
 | 5b | Voice channels and screen share through a LiveKit SFU | 3+ participants; revoking membership disconnects | |
 | 6 | Observability (Prometheus, Grafana, OTel), k6 load tests, fault lab | Raw benchmark reports committed | |
 | 7 | Production rollout, README, demo | Repeatable demo; honest numbers | |

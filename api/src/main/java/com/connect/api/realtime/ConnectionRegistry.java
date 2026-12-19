@@ -172,6 +172,18 @@ class ConnectionRegistry {
         }
     }
 
+    /**
+     * Call signalling: one socket of a user ({@code connectionId}), or all their sockets except
+     * {@code exceptConnectionId}; empty strings mean "no restriction".
+     */
+    void deliverToUser(UUID userId, String connectionId, String exceptConnectionId, Frame frame) {
+        connections.values().stream()
+                .filter(c -> c.userId().equals(userId))
+                .filter(c -> connectionId == null || connectionId.isEmpty() || c.id().equals(connectionId))
+                .filter(c -> exceptConnectionId == null || !c.id().equals(exceptConnectionId))
+                .forEach(c -> c.offer(frame));
+    }
+
     /** Sends an ephemeral hint to every local socket of the given users. */
     void notifyUsers(java.util.Collection<UUID> userIds, Frame frame) {
         Set<UUID> targets = Set.copyOf(userIds);

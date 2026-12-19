@@ -83,6 +83,14 @@ app:
       auth-register: { capacity: 5, per-second: 0.05 }
       social: { capacity: 20, per-second: 0.5 }
       invite-join: { capacity: 10, per-second: 0.2 }
+      call-start: { capacity: 5, per-second: 0.1 }
+  # One-to-one WebRTC calls. TURN (coturn with use-auth-secret) is needed for peers behind symmetric
+  # NATs; without it only STUN is offered. See ADR-0010.
+  calls:
+    ring-timeout: ${CALL_RING_TIMEOUT:30s}
+    stun-urls: ${STUN_URLS:stun:stun.l.google.com:19302}
+    turn-urls: ${TURN_URLS:}
+    turn-secret: ${TURN_SECRET:}
 
 springdoc:
   # Deterministic output so contracts/openapi.yaml diffs only when the API really changes.
