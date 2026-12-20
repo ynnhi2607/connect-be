@@ -1,0 +1,2042 @@
+openapi: 3.1.0
+info:
+  description: Session-cookie authenticated API. Errors use RFC 9457 Problem Details
+    with a stable `code` and a `requestId`. Unsafe methods require the `X-XSRF-TOKEN`
+    header (value of the `XSRF-TOKEN` cookie).
+  title: Connect API
+  version: v1
+servers:
+- url: /
+security:
+- session: []
+paths:
+  /api/v1/auth/csrf:
+    get:
+      operationId: csrf
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CsrfResponse"
+          description: OK
+      summary: Issue the CSRF token (also set as the XSRF-TOKEN cookie)
+      tags:
+      - Auth
+  /api/v1/auth/login:
+    post:
+      operationId: login
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+          description: OK
+      summary: Sign in with email and password and start a session
+      tags:
+      - Auth
+  /api/v1/auth/providers:
+    get:
+      operationId: providers
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProviderResponse"
+          description: OK
+      summary: External identity providers available for sign-in
+      tags:
+      - Auth
+  /api/v1/auth/register:
+    post:
+      operationId: register
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+          description: Created
+      summary: Create a password account and start a session
+      tags:
+      - Auth
+  /api/v1/calls/ice-servers:
+    get:
+      operationId: iceServers
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IceConfiguration"
+          description: OK
+      summary: STUN/TURN servers for RTCPeerConnection; TURN credentials are short-lived
+        and per user
+      tags:
+      - Calls
+  /api/v1/channels/{channelId}:
+    delete:
+      operationId: delete_1
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+      summary: Delete a channel (owner or moderator); the last channel cannot be deleted
+      tags:
+      - Channels
+    get:
+      operationId: get_2
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelView"
+          description: OK
+      summary: A channel the caller can read
+      tags:
+      - Channels
+    patch:
+      operationId: rename_2
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChannelName"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelView"
+          description: OK
+      summary: Rename a channel (owner or moderator)
+      tags:
+      - Channels
+  /api/v1/channels/{channelId}/events:
+    get:
+      description: "Returns events with after < seq <= through (through defaults to,\
+        \ and is capped at, the current head). Continue from `nextAfter` while `hasMore`\
+        \ is true. The range is immutable and contiguous: clients never skip a missing\
+        \ sequence."
+      operationId: events
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: after
+        required: false
+        schema:
+          type: integer
+          format: int64
+          default: 0
+          minimum: 0
+      - in: query
+        name: through
+        required: false
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+      - in: query
+        name: limit
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 200
+          maximum: 200
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventPage"
+          description: OK
+      summary: Catch up on channel events in ascending order
+      tags:
+      - Events
+  /api/v1/channels/{channelId}/head:
+    get:
+      operationId: head
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Head"
+          description: OK
+      summary: The committed event head; clients poll it (15-30 s with jitter) to
+        detect lost events
+      tags:
+      - Events
+  /api/v1/channels/{channelId}/messages:
+    get:
+      description: Omit `before` for the latest page; pass `nextBefore` from a page
+        to get older messages.
+      operationId: history
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: before
+        required: false
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+      - in: query
+        name: limit
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+          maximum: 100
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessagePage"
+          description: OK
+      summary: "History, oldest first, using keyset pagination by sequence"
+      tags:
+      - Messages
+    post:
+      description: "Retry with the same Idempotency-Key after a timeout: the original\
+        \ result is returned (200 with Idempotent-Replayed: true) and nothing is posted\
+        \ twice. Reusing a key for a different message returns 409."
+      operationId: send
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - description: "Client-generated UUID, stable across retries of one message"
+        in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MessageBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageView"
+          description: Replay of an earlier request with the same key
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageView"
+          description: Created
+      summary: Send a message idempotently
+      tags:
+      - Messages
+  /api/v1/channels/{channelId}/messages/{messageId}:
+    delete:
+      operationId: delete_2
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: messageId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageView"
+          description: OK
+      summary: Delete a message (author or moderator); deleting again is a no-op
+      tags:
+      - Messages
+    patch:
+      description: "If-Match must carry the version being edited (e.g. \"3\"). If\
+        \ the message changed in the meantime the edit is rejected with 409 version_conflict;\
+        \ without If-Match: 428."
+      operationId: edit
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: messageId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - description: "Version being edited, as returned in `version` or the ETag header"
+        in: header
+        name: If-Match
+        required: false
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MessageBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageView"
+          description: OK
+      summary: Edit your message
+      tags:
+      - Messages
+  /api/v1/channels/{channelId}/messages/{messageId}/reactions/{emoji}:
+    delete:
+      operationId: removeReaction
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: messageId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: emoji
+        required: true
+        schema:
+          type: string
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageView"
+          description: OK
+      summary: Remove your reaction (removing an absent reaction is a no-op)
+      tags:
+      - Messages
+    put:
+      operationId: addReaction
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: messageId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: emoji
+        required: true
+        schema:
+          type: string
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageView"
+          description: OK
+      summary: "Add your reaction (desired state: adding twice is a no-op)"
+      tags:
+      - Messages
+  /api/v1/channels/{channelId}/read-state:
+    put:
+      operationId: markRead
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReadStateUpdate"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadStateView"
+          description: OK
+      summary: Mark a channel read up to a sequence. Only moves forward and is capped
+        at the channel head; the response is the resulting position
+      tags:
+      - Read state and notifications
+  /api/v1/channels/{channelId}/voice/token:
+    post:
+      operationId: join_1
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VoiceJoin"
+          description: OK
+      summary: A short-lived LiveKit token for a voice channel of a server the caller
+        belongs to. Connect to url with it; 503 voice_unavailable if voice is not
+        configured
+      tags:
+      - Voice
+  /api/v1/dms:
+    get:
+      operationId: list_3
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DirectChannelView"
+          description: OK
+      summary: "The caller's conversations, most recently active first"
+      tags:
+      - Direct messages
+    post:
+      operationId: open
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpenDirect"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectChannelView"
+          description: OK
+      summary: "Open the 1:1 conversation with a user (friends or people sharing a\
+        \ server, no block). 201 when created, 200 when it already existed"
+      tags:
+      - Direct messages
+  /api/v1/dms/groups:
+    post:
+      operationId: createGroup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateGroup"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectChannelView"
+          description: Created
+      summary: Create a group conversation with 2 to 9 of the caller's friends
+      tags:
+      - Direct messages
+  /api/v1/dms/{channelId}:
+    get:
+      operationId: get_1
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectChannelView"
+          description: OK
+      summary: One of the caller's conversations
+      tags:
+      - Direct messages
+    patch:
+      operationId: rename_1
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GroupName"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectChannelView"
+          description: OK
+      summary: Rename a group conversation (any member); an empty name clears it
+      tags:
+      - Direct messages
+  /api/v1/dms/{channelId}/participants/{userId}:
+    delete:
+      operationId: removeParticipant
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: userId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+      summary: "Leave a group conversation (your own id) or, as its owner, remove\
+        \ someone"
+      tags:
+      - Direct messages
+    put:
+      operationId: addParticipant
+      parameters:
+      - in: path
+        name: channelId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: userId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectChannelView"
+          description: OK
+      summary: Add one of the caller's friends to a group conversation (at most 10
+        people)
+      tags:
+      - Direct messages
+  /api/v1/invites/{token}:
+    get:
+      operationId: preview
+      parameters:
+      - in: path
+        name: token
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvitePreview"
+          description: OK
+      summary: Preview the server behind an invite link
+      tags:
+      - Invites
+  /api/v1/invites/{token}/join:
+    post:
+      operationId: join
+      parameters:
+      - in: path
+        name: token
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JoinResult"
+          description: OK
+      summary: Join through an invite; joining a server you already belong to consumes
+        no use
+      tags:
+      - Invites
+  /api/v1/me:
+    get:
+      operationId: me
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+          description: OK
+      summary: The signed-in user's profile and linked identities
+      tags:
+      - Me
+  /api/v1/me/identities/{provider}:
+    delete:
+      operationId: unlink
+      parameters:
+      - in: path
+        name: provider
+        required: true
+        schema:
+          type: string
+          pattern: "[a-z0-9-]{1,32}"
+      responses:
+        "204":
+          description: No Content
+      summary: Unlink an external identity (refused if it is the only sign-in method)
+      tags:
+      - Me
+  /api/v1/me/identities/{provider}/link:
+    post:
+      operationId: link
+      parameters:
+      - in: path
+        name: provider
+        required: true
+        schema:
+          type: string
+          pattern: "[a-z0-9-]{1,32}"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LinkResponse"
+          description: OK
+      summary: Start linking an external identity; the browser must then navigate
+        to authorizationUrl
+      tags:
+      - Me
+  /api/v1/me/notifications:
+    get:
+      operationId: notifications
+      parameters:
+      - in: query
+        name: before
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: limit
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 20
+          maximum: 50
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationPage"
+          description: OK
+      summary: "Mentions of the caller, newest first (keyset pagination with before)"
+      tags:
+      - Read state and notifications
+  /api/v1/me/notifications/read:
+    post:
+      operationId: markAllRead
+      responses:
+        "204":
+          description: No Content
+      summary: Mark every notification read
+      tags:
+      - Read state and notifications
+  /api/v1/me/servers/{serverId}:
+    delete:
+      operationId: leave
+      parameters:
+      - in: path
+        name: serverId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+      summary: Leave a server (not allowed for the owner)
+      tags:
+      - Servers
+  /api/v1/me/unread:
+    get:
+      operationId: unread
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/UnreadView"
+          description: OK
+      summary: Channels and direct messages with unread messages or mentions
+      tags:
+      - Read state and notifications
+  /api/v1/me/username:
+    put:
+      operationId: changeUsername
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UsernameChange"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+          description: OK
+      summary: Change the username (2-32 of a-z 0-9 _ .); 409 username_taken if someone
+        has it
+      tags:
+      - Me
+  /api/v1/relationships:
+    get:
+      operationId: list_2
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RelationshipView"
+          description: OK
+      summary: "Friends, pending requests both ways and the caller's blocks, newest\
+        \ first"
+      tags:
+      - Relationships
+    post:
+      operationId: request
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FriendRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RelationshipView"
+          description: OK
+      summary: Send a friend request by username (accepts theirs if they already asked
+        you)
+      tags:
+      - Relationships
+  /api/v1/relationships/{userId}:
+    delete:
+      operationId: remove
+      parameters:
+      - in: path
+        name: userId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+      summary: "Unfriend, cancel or decline a request, or unblock. Idempotent"
+      tags:
+      - Relationships
+    put:
+      operationId: set
+      parameters:
+      - in: path
+        name: userId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetRelationship"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RelationshipView"
+          description: OK
+      summary: "FRIEND: send a friend request or accept theirs (returns OUTGOING or\
+        \ FRIEND). BLOCKED: block them, which ends the friendship and pending requests.\
+        \ Idempotent."
+      tags:
+      - Relationships
+  /api/v1/servers:
+    get:
+      operationId: listMine
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ServerSummary"
+          description: OK
+      summary: Servers the caller belongs to
+      tags:
+      - Servers
+    post:
+      operationId: create
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServerName"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServerDetail"
+          description: Created
+      summary: "Create a server; the caller becomes its owner and a #general channel\
+        \ is created"
+      tags:
+      - Servers
+  /api/v1/servers/{serverId}:
+    delete:
+      operationId: delete
+      parameters:
+      - in: path
+        name: serverId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+      summary: Delete a server with all its channels and invites (owner only)
+      tags:
+      - Servers
+    get:
+      operationId: get
+      parameters:
+      - in: path
+        name: serverId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServerDetail"
+          description: OK
+      summary: Server with its channels; 404 for non-members
+      tags:
+      - Servers
+    patch:
+      operationId: rename
+      parameters:
+      - in: path
+        name: serverId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServerName"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServerDetail"
+          description: OK
+      summary: Rename a server (owner only)
+      tags:
+      - Servers
+  /api/v1/servers/{serverId}/channels:
+    get:
+      operationId: list_1
+      parameters:
+      - in: path
+        name: serverId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ChannelView"
+          description: OK
+      summary: "Channels of a server, ordered by position"
+      tags:
+      - Channels
+    post:
+      operationId: create_2
+      parameters:
+      - in: path
+        name: serverId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateChannel"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelView"
+          description: Created
+      summary: Create a text or voice channel (owner or moderator). Names are normalised
+        Discord-style
+      tags:
+      - Channels
+  /api/v1/servers/{serverId}/invites:
+    get:
+      operationId: list
+      parameters:
+      - in: path
+        name: serverId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/InviteView"
+          description: OK
+      summary: Invites of a server without their tokens (owner or moderator)
+      tags:
+      - Invites
+    post:
+      operationId: create_1
+      parameters:
+      - in: path
+        name: serverId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateInvite"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedInvite"
+          description: Created
+      summary: Create an invite link (any member). The token is returned only once
+      tags:
+      - Invites
+  /api/v1/servers/{serverId}/invites/{inviteId}:
+    delete:
+      operationId: revoke
+      parameters:
+      - in: path
+        name: serverId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: inviteId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+      summary: Revoke an invite (owner or moderator)
+      tags:
+      - Invites
+  /api/v1/servers/{serverId}/members:
+    get:
+      operationId: list_4
+      parameters:
+      - in: path
+        name: serverId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MemberView"
+          description: OK
+      summary: Members of a server with their roles
+      tags:
+      - Members
+  /api/v1/servers/{serverId}/members/{userId}:
+    delete:
+      operationId: remove_1
+      parameters:
+      - in: path
+        name: serverId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: userId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: No Content
+      summary: Remove a member with a lower role (owner or moderator)
+      tags:
+      - Members
+    patch:
+      operationId: changeRole
+      parameters:
+      - in: path
+        name: serverId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: userId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoleChange"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberView"
+          description: OK
+      summary: Make a member a moderator or a plain member (owner only)
+      tags:
+      - Members
+  /api/v1/servers/{serverId}/voice-states:
+    get:
+      operationId: states
+      parameters:
+      - in: path
+        name: serverId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/VoiceState"
+          description: OK
+      summary: Who is in each voice channel of the server (occupied channels only)
+      tags:
+      - Voice
+components:
+  schemas:
+    ChannelEventEnvelope:
+      type: object
+      properties:
+        actorId:
+          type: string
+          format: uuid
+        channelId:
+          type: string
+          format: uuid
+        eventId:
+          type: string
+          format: uuid
+        occurredAt:
+          type: string
+          format: date-time
+        payload:
+          type: object
+          additionalProperties: {}
+          description: Type-specific canonical state delta
+        schemaVersion:
+          type: integer
+          format: int32
+        seq:
+          type: string
+        type:
+          type: string
+      required:
+      - actorId
+      - channelId
+      - eventId
+      - occurredAt
+      - payload
+      - schemaVersion
+      - seq
+      - type
+    ChannelName:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          minLength: 0
+      required:
+      - name
+    ChannelView:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+          - TEXT
+          - VOICE
+          - DM
+          - GROUP_DM
+        name:
+          type:
+          - string
+          - "null"
+          description: Null for 1:1 and unnamed group direct messages
+        position:
+          type: integer
+          format: int32
+        serverId:
+          type:
+          - string
+          - "null"
+          format: uuid
+          description: Null for direct messages
+      required:
+      - id
+      - kind
+      - position
+    CreateChannel:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - TEXT
+          - VOICE
+          - DM
+          - GROUP_DM
+        name:
+          type: string
+          maxLength: 100
+          minLength: 0
+      required:
+      - kind
+      - name
+    CreateGroup:
+      type: object
+      properties:
+        name:
+          type:
+          - string
+          - "null"
+          description: Optional group name
+          maxLength: 100
+          minLength: 0
+        userIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 9
+          minItems: 2
+      required:
+      - userIds
+    CreateInvite:
+      type: object
+      properties:
+        expiresInHours:
+          type: integer
+          format: int32
+          maximum: 720
+          minimum: 1
+        maxUses:
+          type: integer
+          format: int32
+          maximum: 1000
+          minimum: 0
+      required:
+      - expiresInHours
+      - maxUses
+    CreatedInvite:
+      type: object
+      properties:
+        expiresAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        maxUses:
+          type: integer
+          format: int32
+        token:
+          type: string
+      required:
+      - expiresAt
+      - id
+      - maxUses
+      - token
+    CsrfResponse:
+      type: object
+      properties:
+        headerName:
+          type: string
+        token:
+          type: string
+      required:
+      - headerName
+      - token
+    DirectChannelView:
+      type: object
+      properties:
+        createdAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+          - TEXT
+          - VOICE
+          - DM
+          - GROUP_DM
+        lastMessageAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+          description: "Last message, or null"
+        name:
+          type:
+          - string
+          - "null"
+          description: "Group name, or null (clients then list the people)"
+        ownerId:
+          type:
+          - string
+          - "null"
+          format: uuid
+          description: Group owner; null for 1:1
+        participants:
+          type: array
+          items:
+            $ref: "#/components/schemas/UserSummary"
+      required:
+      - createdAt
+      - id
+      - kind
+      - participants
+    EventPage:
+      type: object
+      properties:
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChannelEventEnvelope"
+        hasMore:
+          type: boolean
+        head:
+          type: string
+        nextAfter:
+          type: string
+      required:
+      - events
+      - hasMore
+      - head
+      - nextAfter
+    FriendRequest:
+      type: object
+      properties:
+        username:
+          type: string
+          maxLength: 33
+          minLength: 0
+      required:
+      - username
+    GroupName:
+      type: object
+      properties:
+        name:
+          type:
+          - string
+          - "null"
+          description: New name; empty or null clears it
+          maxLength: 100
+          minLength: 0
+    Head:
+      type: object
+      properties:
+        head:
+          type: string
+      required:
+      - head
+    IceConfiguration:
+      type: object
+      properties:
+        iceServers:
+          type: array
+          items:
+            $ref: "#/components/schemas/IceServer"
+        ttlSeconds:
+          type: integer
+          format: int64
+      required:
+      - iceServers
+      - ttlSeconds
+    IceServer:
+      type: object
+      properties:
+        credential:
+          type:
+          - string
+          - "null"
+          description: TURN only
+        urls:
+          type: array
+          items:
+            type: string
+        username:
+          type:
+          - string
+          - "null"
+          description: TURN only
+      required:
+      - urls
+    InvitePreview:
+      type: object
+      properties:
+        alreadyMember:
+          type: boolean
+        expiresAt:
+          type: string
+          format: date-time
+        memberCount:
+          type: integer
+          format: int64
+        serverId:
+          type: string
+          format: uuid
+        serverName:
+          type: string
+      required:
+      - alreadyMember
+      - expiresAt
+      - memberCount
+      - serverId
+      - serverName
+    InviteView:
+      type: object
+      properties:
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          type: string
+          format: uuid
+        expiresAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        maxUses:
+          type: integer
+          format: int32
+        revoked:
+          type: boolean
+        usedCount:
+          type: integer
+          format: int32
+      required:
+      - createdAt
+      - createdBy
+      - expiresAt
+      - id
+      - maxUses
+      - revoked
+      - usedCount
+    JoinResult:
+      type: object
+      properties:
+        alreadyMember:
+          type: boolean
+        serverId:
+          type: string
+          format: uuid
+      required:
+      - alreadyMember
+      - serverId
+    LinkResponse:
+      type: object
+      properties:
+        authorizationUrl:
+          type: string
+      required:
+      - authorizationUrl
+    LinkedIdentity:
+      type: object
+      properties:
+        linkedAt:
+          type: string
+          format: date-time
+        provider:
+          type: string
+      required:
+      - linkedAt
+      - provider
+    LoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          maxLength: 254
+          minLength: 0
+        password:
+          type: string
+          maxLength: 72
+          minLength: 0
+      required:
+      - email
+      - password
+    MemberView:
+      type: object
+      properties:
+        displayName:
+          type: string
+        joinedAt:
+          type: string
+          format: date-time
+        role:
+          type: string
+          enum:
+          - OWNER
+          - MODERATOR
+          - MEMBER
+        userId:
+          type: string
+          format: uuid
+      required:
+      - displayName
+      - joinedAt
+      - role
+      - userId
+    MessageBody:
+      type: object
+      properties:
+        body:
+          type: string
+          maxLength: 16000
+          minLength: 0
+      required:
+      - body
+    MessagePage:
+      type: object
+      properties:
+        hasMore:
+          type: boolean
+        head:
+          type: string
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/MessageView"
+        nextBefore:
+          type: string
+      required:
+      - hasMore
+      - head
+      - messages
+      - nextBefore
+    MessageView:
+      type: object
+      properties:
+        authorId:
+          type: string
+          format: uuid
+        authorName:
+          type: string
+        body:
+          type: string
+        channelId:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        deleted:
+          type: boolean
+        editedAt:
+          type:
+          - string
+          - "null"
+          format: date-time
+          description: "Last edit, or null"
+        id:
+          type: string
+          format: uuid
+        reactions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReactionSummary"
+        seq:
+          type: string
+        version:
+          type: integer
+          format: int32
+      required:
+      - authorId
+      - authorName
+      - body
+      - channelId
+      - createdAt
+      - deleted
+      - id
+      - reactions
+      - seq
+      - version
+    NotificationPage:
+      type: object
+      properties:
+        hasMore:
+          type: boolean
+        nextBefore:
+          type:
+          - string
+          - "null"
+          format: uuid
+          description: Cursor for the next page
+        notifications:
+          type: array
+          items:
+            $ref: "#/components/schemas/NotificationView"
+        unreadCount:
+          type: integer
+          format: int32
+      required:
+      - hasMore
+      - notifications
+      - unreadCount
+    NotificationView:
+      type: object
+      properties:
+        actor:
+          $ref: "#/components/schemas/UserSummary"
+        channelId:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        excerpt:
+          type: string
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+        messageId:
+          type: string
+          format: uuid
+        read:
+          type: boolean
+        seq:
+          type: string
+        serverId:
+          type:
+          - string
+          - "null"
+          format: uuid
+          description: Null for direct messages
+      required:
+      - actor
+      - channelId
+      - createdAt
+      - excerpt
+      - id
+      - kind
+      - messageId
+      - read
+      - seq
+    OpenDirect:
+      type: object
+      properties:
+        userId:
+          type: string
+          format: uuid
+      required:
+      - userId
+    ProviderResponse:
+      type: object
+      properties:
+        authorizationUrl:
+          type: string
+        id:
+          type: string
+      required:
+      - authorizationUrl
+      - id
+    ReactionSummary:
+      type: object
+      properties:
+        count:
+          type: integer
+          format: int64
+        emoji:
+          type: string
+        me:
+          type: boolean
+      required:
+      - count
+      - emoji
+      - me
+    ReadStateUpdate:
+      type: object
+      properties:
+        lastReadSeq:
+          type: string
+          pattern: "\\d{1,18}"
+      required:
+      - lastReadSeq
+    ReadStateView:
+      type: object
+      properties:
+        channelId:
+          type: string
+          format: uuid
+        lastReadSeq:
+          type: string
+      required:
+      - channelId
+      - lastReadSeq
+    RegisterRequest:
+      type: object
+      properties:
+        displayName:
+          type: string
+          maxLength: 80
+          minLength: 0
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          minLength: 0
+        password:
+          type: string
+          maxLength: 72
+          minLength: 8
+      required:
+      - displayName
+      - email
+      - password
+    RelationshipView:
+      type: object
+      properties:
+        since:
+          type: string
+          format: date-time
+        type:
+          type: string
+          enum:
+          - FRIEND
+          - INCOMING
+          - OUTGOING
+          - BLOCKED
+        user:
+          $ref: "#/components/schemas/UserSummary"
+      required:
+      - since
+      - type
+      - user
+    RoleChange:
+      type: object
+      properties:
+        role:
+          type: string
+          enum:
+          - OWNER
+          - MODERATOR
+          - MEMBER
+      required:
+      - role
+    ServerDetail:
+      type: object
+      properties:
+        channels:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChannelView"
+        createdAt:
+          type: string
+          format: date-time
+        id:
+          type: string
+          format: uuid
+        memberCount:
+          type: integer
+          format: int64
+        myRole:
+          type: string
+          enum:
+          - OWNER
+          - MODERATOR
+          - MEMBER
+        name:
+          type: string
+        ownerId:
+          type: string
+          format: uuid
+      required:
+      - channels
+      - createdAt
+      - id
+      - memberCount
+      - myRole
+      - name
+      - ownerId
+    ServerName:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          minLength: 0
+      required:
+      - name
+    ServerSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        joinedAt:
+          type: string
+          format: date-time
+        myRole:
+          type: string
+          enum:
+          - OWNER
+          - MODERATOR
+          - MEMBER
+        name:
+          type: string
+      required:
+      - id
+      - joinedAt
+      - myRole
+      - name
+    SetRelationship:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+          - FRIEND
+          - BLOCKED
+      required:
+      - type
+    UnreadView:
+      type: object
+      properties:
+        channelId:
+          type: string
+          format: uuid
+        lastReadSeq:
+          type: string
+        mentionCount:
+          type: integer
+          format: int32
+        serverId:
+          type:
+          - string
+          - "null"
+          format: uuid
+          description: Null for direct messages
+        unreadCount:
+          type: integer
+          format: int32
+      required:
+      - channelId
+      - lastReadSeq
+      - mentionCount
+      - unreadCount
+    UserProfile:
+      type: object
+      properties:
+        createdAt:
+          type: string
+          format: date-time
+        displayName:
+          type: string
+        email:
+          type: string
+        hasPassword:
+          type: boolean
+        id:
+          type: string
+          format: uuid
+        identities:
+          type: array
+          items:
+            $ref: "#/components/schemas/LinkedIdentity"
+        username:
+          type: string
+      required:
+      - createdAt
+      - displayName
+      - email
+      - hasPassword
+      - id
+      - identities
+      - username
+    UserSummary:
+      type: object
+      properties:
+        displayName:
+          type: string
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+      required:
+      - displayName
+      - id
+      - username
+    UsernameChange:
+      type: object
+      properties:
+        username:
+          type: string
+          maxLength: 33
+          minLength: 0
+      required:
+      - username
+    VoiceJoin:
+      type: object
+      properties:
+        expiresAt:
+          type: string
+          format: date-time
+        room:
+          type: string
+        token:
+          type: string
+        url:
+          type: string
+      required:
+      - expiresAt
+      - room
+      - token
+      - url
+    VoiceParticipant:
+      type: object
+      properties:
+        displayName:
+          type: string
+        userId:
+          type: string
+          format: uuid
+      required:
+      - displayName
+      - userId
+    VoiceState:
+      type: object
+      properties:
+        channelId:
+          type: string
+          format: uuid
+        participants:
+          type: array
+          items:
+            $ref: "#/components/schemas/VoiceParticipant"
+      required:
+      - channelId
+      - participants
+  securitySchemes:
+    session:
+      in: cookie
+      name: CONNECT_SESSION
+      type: apiKey

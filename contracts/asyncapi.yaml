@@ -1,0 +1,286 @@
+asyncapi: 3.0.0
+info:
+  title: Connect realtime gateway
+  version: "1"
+  description: |
+    Native WebSocket at `/ws/v1` (JSON text frames, no STOMP).
+
+    **Handshake**: authenticated by the `CONNECT_SESSION` cookie; the `Origin` header must be the
+    frontend origin (cross-site WebSocket hijacking protection). 401 without a session, 403 for other
+    origins.
+
+    **Subscribe protocol**
+    1. Load history (REST); remember its `head` as the cursor.
+    2. Send `subscribe`. The server registers the route first, then answers `subscribed` with the
+       authoritative `head`.
+    3. Buffer live `event` frames while fetching `GET /api/v1/channels/{id}/events?after=cursor&through=head`.
+    4. Apply events strictly in `seq` order: ignore `seq <= cursor`, buffer future ones, fetch the
+       missing range on a gap. Never skip a sequence.
+    5. Poll `GET /api/v1/channels/{id}/head` every 15-30 s (with jitter); if it is ahead, catch up.
+       This repairs a lost final event even when nothing else is sent.
+
+    **Delivery guarantees**: live delivery is best effort and may duplicate or drop; the event log is
+    authoritative. Per socket the server buffers at most 128 frames / 256 KiB; a client that falls
+    behind is closed with 4009 and must reload a snapshot.
+
+    **Close codes**: 4001 session ended (log in again), 4002 idle (no ping for 60 s),
+    4008 too many sockets for this user, 4009 resync required, 1008 protocol violations.
+servers:
+  local:
+    host: localhost:5173
+    protocol: ws
+    pathname: /ws/v1
+channels:
+  gateway:
+    address: /ws/v1
+    messages:
+      subscribe: { $ref: '#/components/messages/subscribe' }
+      unsubscribe: { $ref: '#/components/messages/unsubscribe' }
+      ping: { $ref: '#/components/messages/ping' }
+      subscribed: { $ref: '#/components/messages/subscribed' }
+      event: { $ref: '#/components/messages/event' }
+      unsubscribed: { $ref: '#/components/messages/unsubscribed' }
+      error: { $ref: '#/components/messages/error' }
+      pong: { $ref: '#/components/messages/pong' }
+      watch: { $ref: '#/components/messages/watch' }
+      typingSend: { $ref: '#/components/messages/typingSend' }
+      watching: { $ref: '#/components/messages/watching' }
+      presence: { $ref: '#/components/messages/presence' }
+      typing: { $ref: '#/components/messages/typing' }
+      activity: { $ref: '#/components/messages/activity' }
+      hint: { $ref: '#/components/messages/hint' }
+      callStart: { $ref: '#/components/messages/callStart' }
+      callCommand: { $ref: '#/components/messages/callCommand' }
+      callSignalSend: { $ref: '#/components/messages/callSignalSend' }
+      callEvent: { $ref: '#/components/messages/callEvent' }
+operations:
+  clientSends:
+    action: receive
+    channel: { $ref: '#/channels/gateway' }
+    messages:
+      - $ref: '#/channels/gateway/messages/subscribe'
+      - $ref: '#/channels/gateway/messages/unsubscribe'
+      - $ref: '#/channels/gateway/messages/ping'
+      - $ref: '#/channels/gateway/messages/watch'
+      - $ref: '#/channels/gateway/messages/typingSend'
+      - $ref: '#/channels/gateway/messages/callStart'
+      - $ref: '#/channels/gateway/messages/callCommand'
+      - $ref: '#/channels/gateway/messages/callSignalSend'
+  serverSends:
+    action: send
+    channel: { $ref: '#/channels/gateway' }
+    messages:
+      - $ref: '#/channels/gateway/messages/subscribed'
+      - $ref: '#/channels/gateway/messages/event'
+      - $ref: '#/channels/gateway/messages/unsubscribed'
+      - $ref: '#/channels/gateway/messages/error'
+      - $ref: '#/channels/gateway/messages/pong'
+      - $ref: '#/channels/gateway/messages/watching'
+      - $ref: '#/channels/gateway/messages/presence'
+      - $ref: '#/channels/gateway/messages/typing'
+      - $ref: '#/channels/gateway/messages/activity'
+      - $ref: '#/channels/gateway/messages/hint'
+      - $ref: '#/channels/gateway/messages/callEvent'
+components:
+  messages:
+    callStart:
+      summary: Call the other person of a 1:1 conversation (no block, not already in a call; rate limited)
+      payload:
+        type: object
+        required: [type, channelId]
+        properties:
+          type: { const: call.start }
+          channelId: { type: string, format: uuid }
+          video: { type: boolean }
+    callCommand:
+      summary: Answer (callee, first socket wins), decline (callee) or hang up / cancel (either party)
+      payload:
+        type: object
+        required: [type, callId]
+        properties:
+          type: { enum: [call.accept, call.decline, call.hangup] }
+          callId: { type: string, format: uuid }
+    callSignalSend:
+      summary: SDP or ICE for the other party's socket (only while the call is active, at most 24 kB)
+      payload:
+        type: object
+        required: [type, callId, payload]
+        properties:
+          type: { const: call.signal }
+          callId: { type: string, format: uuid }
+          payload:
+            type: object
+            properties:
+              sdp: { type: object, description: RTCSessionDescriptionInit }
+              candidate: { type: object, description: RTCIceCandidateInit }
+    callEvent:
+      summary: >-
+        Call progress: ringing (to the caller's socket, with peer), incoming (to every callee socket, with
+        from), accepted, signal (relayed payload), ended (to every socket of both people, with reason).
+        Refusals to start arrive as an error frame with the channelId (e.g. dm_blocked, already_in_call).
+      payload:
+        type: object
+        required: [type, callId, channelId, video]
+        properties:
+          type: { enum: [call.ringing, call.incoming, call.accepted, call.signal, call.ended] }
+          callId: { type: string, format: uuid }
+          channelId: { type: string, format: uuid }
+          video: { type: boolean }
+          peer: { type: object, properties: { id: { type: string }, displayName: { type: string } } }
+          from: { type: object, properties: { id: { type: string }, displayName: { type: string } } }
+          payload: { type: object }
+          reason:
+            enum: [hangup, cancelled, declined, busy, timeout, unavailable, disconnected, answered_elsewhere]
+    watch:
+      summary: >-
+        Replace what this socket watches: servers (channel activity) and people (presence), at most 200
+        each. Servers the user is not in and people they may not see are dropped. Re-send after reconnecting.
+      payload:
+        type: object
+        required: [type]
+        properties:
+          type: { const: watch }
+          servers: { type: array, items: { type: string, format: uuid } }
+          users: { type: array, items: { type: string, format: uuid } }
+    typingSend:
+      summary: The user is typing in a subscribed channel (ephemeral; throttled to one per 2 s)
+      payload:
+        type: object
+        required: [type, channelId]
+        properties:
+          type: { const: typing }
+          channelId: { type: string, format: uuid }
+    watching:
+      summary: Reply to watch, with the accepted servers and the current presence of accepted people
+      payload:
+        type: object
+        required: [type, servers, presence]
+        properties:
+          type: { const: watching }
+          servers: { type: array, items: { type: string, format: uuid } }
+          presence:
+            type: array
+            items:
+              type: object
+              properties:
+                userId: { type: string, format: uuid }
+                status: { enum: [online, offline] }
+    presence:
+      summary: A watched person came online or went offline (ephemeral, may be repeated)
+      payload:
+        type: object
+        required: [type, userId, status]
+        properties:
+          type: { const: presence }
+          userId: { type: string, format: uuid }
+          status: { enum: [online, offline] }
+    typing:
+      summary: Someone else is typing in a subscribed channel; hide it after about 6 s without another
+      payload:
+        type: object
+        required: [type, channelId, userId, displayName]
+        properties:
+          type: { const: typing }
+          channelId: { type: string, format: uuid }
+          userId: { type: string, format: uuid }
+          displayName: { type: string }
+    activity:
+      summary: A channel of a watched server got a new message; refetch unread counts (ephemeral)
+      payload:
+        type: object
+        required: [type, serverId, channelId]
+        properties:
+          type: { const: activity }
+          serverId: { type: string, format: uuid }
+          channelId: { type: string, format: uuid }
+    hint:
+      summary: Something the user sees changed; refetch it over REST (ephemeral, carries no state)
+      payload:
+        type: object
+        required: [type, topic]
+        properties:
+          type: { const: hint }
+          topic: { enum: [relationships, dms, unread, notifications] }
+    subscribe:
+      summary: Start receiving events of a channel (at most 50 per socket)
+      payload:
+        type: object
+        required: [type, channelId]
+        properties:
+          type: { const: subscribe }
+          channelId: { type: string, format: uuid }
+    unsubscribe:
+      payload:
+        type: object
+        required: [type, channelId]
+        properties:
+          type: { const: unsubscribe }
+          channelId: { type: string, format: uuid }
+    ping:
+      summary: Heartbeat, send every 25 s
+      payload:
+        type: object
+        required: [type]
+        properties:
+          type: { const: ping }
+    pong:
+      payload:
+        type: object
+        properties:
+          type: { const: pong }
+    subscribed:
+      summary: The route is registered; events after `head` will be pushed
+      payload:
+        type: object
+        required: [type, channelId, head]
+        properties:
+          type: { const: subscribed }
+          channelId: { type: string, format: uuid }
+          head: { type: string, description: Decimal sequence (may exceed 2^53) }
+    unsubscribed:
+      summary: The server ended a subscription
+      payload:
+        type: object
+        required: [type, channelId, reason]
+        properties:
+          type: { const: unsubscribed }
+          channelId: { type: string, format: uuid }
+          reason: { enum: [access_revoked, server_deleted, channel_deleted] }
+    error:
+      payload:
+        type: object
+        required: [type, code, message]
+        properties:
+          type: { const: error }
+          code:
+            type: string
+            examples: [channel_not_found, too_many_subscriptions, invalid_frame, unknown_type, invalid_channel_id]
+          message: { type: string }
+          channelId: { type: string, format: uuid }
+    event:
+      summary: A committed channel event (same envelope as the events REST API)
+      payload:
+        type: object
+        required: [type, event]
+        properties:
+          type: { const: event }
+          event: { $ref: '#/components/schemas/ChannelEventEnvelope' }
+  schemas:
+    ChannelEventEnvelope:
+      type: object
+      required: [schemaVersion, eventId, channelId, seq, type, actorId, occurredAt, payload]
+      properties:
+        schemaVersion: { const: 1, description: Unknown versions must not be silently skipped }
+        eventId: { type: string, format: uuid }
+        channelId: { type: string, format: uuid }
+        seq: { type: string, description: Contiguous per channel, decimal string }
+        type: { enum: [message.created, message.updated, message.deleted, reaction.added, reaction.removed] }
+        actorId: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time }
+        payload:
+          type: object
+          description: |
+            message.created: messageId, authorName, body, createdSeq, version, createdAt
+            message.updated: messageId, body, version, editedAt
+            message.deleted: messageId, version
+            reaction.added / reaction.removed: messageId, emoji, userId, count (users with this emoji after the change)

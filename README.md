@@ -1,263 +1,186 @@
-# Connect BE
+# Connect — backend
 
-Backend service for ConnectSpace, built with Spring Boot and Gradle multi-module.
+Spring Boot backend for Connect, a real-time community chat (servers, channels, DMs, voice) built as a
+portfolio project with production practices: verified module boundaries, tests on real infrastructure,
+explicit invariants and architecture decision records.
 
-## Requirements
+> Status: **phase 5b (voice channels with LiveKit)**. See [docs/roadmap.md](docs/roadmap.md) for what is built and what is next.
 
-- Java 21
-- MySQL 8.x or compatible
-- Gradle is not required globally because this project includes the Gradle Wrapper
+## Stack
 
-Check your Java version:
+Java 21 · Spring Boot 4.2 · Spring Security 7 (sessions + OIDC) · Spring Session Redis ·
+Spring Data JPA · PostgreSQL 18 · Flyway · Apache Kafka 4 (Spring Kafka) · Redis Pub/Sub ·
+Spring Modulith · springdoc-openapi · JUnit 5 · Testcontainers
 
-```powershell
-java -version
+## How an event travels
+
+```mermaid
+flowchart LR
+  C[Client] -->|POST /messages| A[API node]
+  A -->|one transaction: message, event, outbox row, NOTIFY| P[(PostgreSQL)]
+  P -->|LISTEN / scan by id| R[Outbox relay<br/>leader via advisory lock]
+  R -->|key = channelId| K[(Kafka<br/>relay.channel-events.v1)]
+  K --> F[relay-fanout group]
+  K --> X[relay-activity group<br/>+ consumer inbox]
+  F -->|relay:live:channelId| D[(Redis Pub/Sub)]
+  D --> G1[Gateway node A] --> W1[WebSockets]
+  D --> G2[Gateway node B] --> W2[WebSockets]
+  W1 -. missed something? .-> E[GET /events, /head]
+  E -. catch-up from the log .-> P
 ```
 
-## Project Structure
+PostgreSQL is the source of truth; Kafka is the durable transport; Redis is a best-effort accelerator.
+Production (one 1 GB VM) runs the **lite** profile: the relay hands events to the same consumers
+in-process instead of Kafka ([ADR-0006](docs/adr/0006-outbox-kafka-fanout.md)).
+
+## Run locally
+
+Requirements: JDK 21 and Docker.
+
+```bash
+./gradlew bootRun
+```
+
+`bootRun` starts PostgreSQL and Redis from [compose.yaml](compose.yaml) and connects to them
+automatically. The API listens on `http://localhost:8080`, Swagger UI on
+`http://localhost:8080/swagger-ui.html`.
+
+### Full profile: two nodes and Kafka
+
+```bash
+docker compose -f compose.full.yaml up --build
+```
+
+Two gateway nodes behind an Nginx load balancer on `http://localhost:8080`, one worker (relay and
+consumer groups), Kafka, PostgreSQL and Redis. Run the frontend with `npm run dev`, open two browsers
+and chat: sockets land on different nodes and still receive every event. Fault lab:
+`docker compose -f compose.full.yaml pause kafka` (sends still succeed, the outbox grows), then
+`unpause kafka` (it drains in order).
+
+### Voice channels (optional)
+
+`compose.yaml` also starts LiveKit in dev mode on ports 7880-7882. Add its fixed dev key pair to your
+`.env` (see `.env.example`):
+
+```bash
+LIVEKIT_API_KEY=devkey
+LIVEKIT_API_SECRET=secret
+```
+
+Without them voice is disabled (joining a voice channel answers 503 `voice_unavailable`).
+
+### Google sign-in (optional)
+
+1. In Google Cloud Console create an OAuth client of type *Web application*.
+2. Authorized redirect URIs: `http://localhost:5173/login/oauth2/code/google` (through the Vite proxy)
+   and, for production, `https://<your-domain>/login/oauth2/code/google`.
+3. `cp .env.example .env` and fill `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`
+   (`SPRING_PROFILES_ACTIVE=google` is already set there). `./gradlew bootRun` loads `.env`
+   automatically; variables exported in the shell take precedence.
+
+`.env` is git-ignored and never copied into images. Never commit these values.
+
+## Test
+
+```bash
+./gradlew build
+```
+
+Runs everything against real PostgreSQL, Redis, Kafka and an OIDC provider in containers (Docker required):
+
+| Suite | What it proves |
+|---|---|
+| `PasswordAuthTests` | Registration, login, logout invalidation, CSRF enforcement and rotation, generic credential errors, validation problems |
+| `ConcurrentRegistrationTests` | 12 simultaneous registrations for one email → exactly one account, 11 conflicts |
+| `GoogleSignInTests` | Full OIDC code flow: sign-up, sign-in by `sub`, unverified email, no silent merge, explicit linking, unlink protection |
+| `ServerAndChannelTests`, `MembershipTests` | Ownership, roles, channel rules; outsiders get 404 so existence does not leak |
+| `InviteTests` | Invite preview/join/revoke; **T06**: 12 users race for 3 uses → exactly 3 joins |
+| `ConcurrentSendTests` | Through **two app instances**: **T01** 100 writers → seq 1..100, no gaps or duplicates; **T02** 50 parallel retries of one command → one message, identical replies; **T05** 10 edits of one version → exactly one wins; **T06** reaction storm → event-log replay equals the table |
+| `RealtimeGatewayTests` | WebSocket handshake (session + Origin), live events, **T11** reconnect catch-up, **T17** subscribe during writes leaves no gap, revocation, logout |
+| `ClientConnectionTests` | **T13** a stalled socket is closed for resync while producers never block and healthy sockets get everything |
+| `KafkaStreamTests` | Full profile on a real broker: **T07** broker paused → sends still commit, outbox grows, drains in order after recovery; **T08** relay crash after the broker ack → duplicate on Kafka, single effect; **T09** consumer crash before the offset commit → redelivery is a no-op (inbox); **T10** subscribers on two nodes both receive the event |
+| `RelationshipTests` | Usernames (generation, change, conflicts), requests, accept, decline, cancel, block privacy; 10 pairs sending crossing requests at once → exactly one friendship each |
+| `DirectMessageTests` | One conversation per pair (12 concurrent opens), friends-or-shared-server rule, outsiders get 404, a block makes the DM read-only, groups of friends, owner hand-over, removal closes live subscriptions, live hints |
+| `UnreadAndMentionTests` | Unread counts from the log (not history before joining, not own messages), monotonic read position capped at the head, DM unread, mentions only for readers (no self, no outsiders), redelivery notifies once, mark all read |
+| `PresenceTypingActivityTests` | Friends see online/offline transitions, a second tab keeps you online, strangers are filtered from watch lists, typing reaches others only and is throttled, server activity only to members watching |
+| `RateLimitTests`, `RateLimiterTests` | Per-user burst then 429 with Retry-After, retries with a committed key are free, a hot channel is limited across writers, login throttled per address, degraded local buckets at half rate when Redis fails |
+| `RevocationTests` | **T14**: outsiders denied history/events/head/subscribe, a demoted moderator loses moderation at once, a stale subscription is closed by the audit even when the revocation broadcast was lost |
+| `RedisOutageTests` | **T15**: Redis paused → fast 503 with Retry-After, durable writes wait in the outbox; after recovery the same session works, the outbox drains and the client receives the event |
+| `CallSignalingTests`, `IceServersTests` | Every tab rings and the first answer wins, SDP/ICE only between the two sockets, block forbids calling both ways, groups and outsiders refused, busy, ring timeout, decline, offline callee, dropped socket ends the call, signalling across two nodes, TURN REST credentials |
+| `VoiceChannelTests` | Members get room-scoped 5-minute LiveKit tokens (3 people, same room, own identity), outsiders 404, text channels and messages to voice channels refused, removing a member calls RemoveParticipant, deleting the channel deletes the room, the audit removes non-members, voice states |
+| `LiveKitInteropTests` | Against a real LiveKit server: the room service accepts our admin token, `/rtc/validate` accepts our join token, a wrong secret is refused |
+| `LiteStreamTests` | Production profile: relay drains the outbox into every consumer; T08 in-process; **T12** a lost final Pub/Sub event is revealed by the head and repaired from the log; live frames equal logged events |
+| `MessageMutationTests` | Edit with `If-Match` (428/409), no-op edits, author/moderator rules, tombstones, desired-state reactions, limits, replay |
+| `MessagingApiTests` | Idempotent replay, **T03** key reuse → 409, keyset history, limits, access revocation |
+| `SendTransactionTests` | **T04** rollback leaves no message/event/command/outbox row/counter; the naive `MAX(seq)+1` allocation collides |
+| `ModularityTests` | No module reaches into another module's internals; no cycles |
+| `OpenApiContractTests` | `contracts/openapi.yaml` matches the running API |
+
+After an intentional API change, regenerate the contract and commit it:
+
+```bash
+./gradlew test -PupdateContract
+```
+
+## API conventions
+
+- Base path `/api/v1`. Contract: [contracts/openapi.yaml](contracts/openapi.yaml).
+- Authentication: HttpOnly session cookie `CONNECT_SESSION`. Unsafe requests must send `X-XSRF-TOKEN`
+  with the value of the `XSRF-TOKEN` cookie (`GET /api/v1/auth/csrf` issues it).
+- Errors: RFC 9457 `application/problem+json` with a stable `code` and the `requestId`, which is also
+  returned in the `X-Request-Id` header and written to every log line.
+
+## Layout
 
 ```text
-connect-be
-|-- api   # Main Spring Boot application, runtime config, security config
-`-- core  # Domain logic, controllers, services, repositories, JWT security
+core/                                   business logic, no web dependencies
+  src/main/java/com/connect/core/
+    identity/                           feature module (Spring Modulith)
+      AccountService, ExternalIdentityService   public API
+      dto/ exception/                   shared with other modules and api
+      model/ repository/                internal
+    community/ messaging/               servers, channels, direct messages, messages, event log, outbox
+    social/                             friends, requests, blocks
+    notification/                       read state, unread counts, mention notifications
+    activity/                           read model built from the stream (consumer inbox)
+    shared/                             error model, clock (open module)
+  src/main/resources/db/migration/      Flyway migrations
+stream/                                 outbox relay, Kafka/direct transports, consumers (no web)
+api/                                    Spring Boot application (HTTP)
+  src/main/java/com/connect/
+    ConnectApplication
+    api/identity/                       controllers per feature
+    api/security/                       sessions, CSRF, Google OIDC, CurrentUser
+    api/realtime/                       WebSocket gateway, Redis fan-out subscriber, presence
+    api/ratelimit/                      token-bucket rate limiting (@RateLimited)
+    api/calls/                          call state (Redis), ICE servers and TURN credentials
+    api/voice/                          LiveKit tokens, room service client, revocation and audit
+    api/web/ api/config/                problem details, request ids, OpenAPI
+compose.yaml / compose.full.yaml        local dependencies / full two-node stack with Kafka
+contracts/openapi.yaml                  published REST contract
+contracts/asyncapi.yaml                 realtime (WebSocket) protocol
+docs/                                   spec, roadmap, ADRs
 ```
 
-The application starts from the `api` module.
+## Decisions
 
-## Database Setup
+- [ADR-0001](docs/adr/0001-modular-monolith.md) Modular monolith: core and api build modules, verified feature boundaries
+- [ADR-0002](docs/adr/0002-postgresql.md) PostgreSQL instead of MySQL
+- [ADR-0003](docs/adr/0003-session-cookies.md) Server-side sessions instead of JWT in localStorage
+- [ADR-0004](docs/adr/0004-external-identity-linking.md) Google OIDC and account linking policy
+- [ADR-0005](docs/adr/0005-realtime-gateway.md) Native WebSocket gateway with log-based catch-up
+- [ADR-0006](docs/adr/0006-outbox-kafka-fanout.md) Transactional outbox, Kafka consumer groups, Redis fan-out, lite profile
+- [ADR-0007](docs/adr/0007-relationships-and-direct-messages.md) Relationships and direct messages
+- [ADR-0008](docs/adr/0008-presence-typing-unread.md) Presence, typing, read state and mentions
+- [ADR-0009](docs/adr/0009-rate-limiting-and-degraded-modes.md) Rate limiting, Redis outages and revocation hardening
+- [ADR-0010](docs/adr/0010-one-to-one-calls-webrtc.md) One-to-one calls with plain WebRTC
+- [ADR-0011](docs/adr/0011-voice-channels-livekit.md) Voice channels through a LiveKit SFU
 
-By default, the backend connects to MySQL with these values:
-
-```properties
-DB_URL=jdbc:mysql://localhost:3306/connectspace
-DB_USERNAME=dev
-DB_PASSWORD=
-JWT_SECRET=dev-only-change-this-secret-before-production
-JWT_TTL_HOURS=24
-```
-
-Create the database before running the app:
-
-```sql
-CREATE DATABASE connectspace CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-```
-
-If you want to use the default `dev` user:
-
-```sql
-CREATE USER 'dev'@'localhost' IDENTIFIED BY '';
-GRANT ALL PRIVILEGES ON connectspace.* TO 'dev'@'localhost';
-FLUSH PRIVILEGES;
-```
-
-If you use another MySQL username or password, set the environment variables before starting the app.
-
-## Environment Variables
-
-`.env.example` is only a reference file. Spring Boot does not automatically load `.env`, so set the variables in the same terminal where you run the backend.
-
-PowerShell:
-
-```powershell
-$env:DB_URL="jdbc:mysql://localhost:3306/connectspace"
-$env:DB_USERNAME="dev"
-$env:DB_PASSWORD=""
-$env:JWT_SECRET="change-this-to-a-long-random-secret"
-$env:JWT_TTL_HOURS="24"
-```
-
-Command Prompt:
-
-```bat
-set DB_URL=jdbc:mysql://localhost:3306/connectspace
-set DB_USERNAME=dev
-set DB_PASSWORD=
-set JWT_SECRET=change-this-to-a-long-random-secret
-set JWT_TTL_HOURS=24
-```
-
-## Run The Backend
-
-From the `connect-be` directory:
-
-```powershell
-.\gradlew.bat :api:bootRun
-```
-
-On Git Bash, Linux, or macOS:
+## Docker image
 
 ```bash
-./gradlew :api:bootRun
+docker build -t connect-backend:dev .
 ```
 
-The server runs at:
-
-```text
-http://localhost:8080
-```
-
-## Quick Check
-
-Swagger UI:
-
-```text
-http://localhost:8080/swagger-ui/index.html
-```
-
-Register an account:
-
-```powershell
-curl -X POST "http://localhost:8080/api/auth/register" `
-  -H "Content-Type: application/json" `
-  -d '{"name":"Test User","email":"test@example.com","password":"Password123!"}'
-```
-
-Log in:
-
-```powershell
-curl -X POST "http://localhost:8080/api/auth/login" `
-  -H "Content-Type: application/json" `
-  -d '{"email":"test@example.com","password":"Password123!"}'
-```
-
-For authenticated APIs, send the JWT in the `Authorization` header:
-
-```powershell
-curl "http://localhost:8080/api/auth/me" `
-  -H "Authorization: Bearer <token>"
-```
-
-## Run Tests
-
-Before building or running a new version, run the tests from the project root:
-
-Linux, WSL, Git Bash, or macOS:
-
-```bash
-./gradlew test
-```
-
-Windows PowerShell:
-
-```powershell
-.\gradlew.bat test
-```
-
-Tests use an in-memory H2 database, so MySQL is not required for tests.
-
-To test only one module:
-
-```bash
-./gradlew :api:test
-./gradlew :core:test
-```
-
-`./gradlew :api:test` runs the tests in `api` and compiles the modules that
-`api` depends on. It does not run the tests declared in `core`.
-
-`BeApplicationTests.contextLoads()` is a basic startup test. Although its test
-method is empty, `@SpringBootTest` creates the Spring application context and
-detects problems such as missing beans, invalid dependency injection, broken
-security configuration, and unreadable required properties. It only verifies
-that the application can start; endpoint behavior still needs dedicated tests.
-
-## Build The Jar
-
-```powershell
-.\gradlew.bat :api:bootJar
-```
-
-The generated jar is located in:
-
-```text
-api/build/libs/
-```
-
-Run the jar:
-
-```powershell
-java -jar .\api\build\libs\api-0.0.1-SNAPSHOT.jar
-```
-
-## Docker Development Workflow
-
-Use this order after changing backend code:
-
-```text
-change code -> run tests -> build image -> run container -> health check
-```
-
-Run all tests:
-
-```bash
-./gradlew test
-```
-
-When changing only the `api` module, the shorter check is:
-
-```bash
-./gradlew :api:test
-```
-
-Build the backend image from the project root:
-
-```bash
-docker build --progress=plain -t connect-backend:dev .
-```
-
-Run it temporarily against MySQL on the host machine:
-
-```bash
-docker run -d \
-  --rm \
-  --name connect-backend-test \
-  --network host \
-  --env-file .env \
-  -e SERVER_PORT=8081 \
-  connect-backend:dev
-```
-
-Spring Boot may need several seconds to start. Follow the logs and wait until
-`Started BeApplication` appears:
-
-```bash
-docker logs -f connect-backend-test
-```
-
-Press `Ctrl+C` to stop following the logs. This does not stop the container.
-
-Check the application health:
-
-```bash
-curl http://localhost:8081/actuator/health
-```
-
-Expected response:
-
-```json
-{"status":"UP"}
-```
-
-Inspect the container when something fails:
-
-```bash
-docker ps -a --filter name=connect-backend-test
-docker logs connect-backend-test
-```
-
-Stop the test container when finished:
-
-```bash
-docker stop connect-backend-test
-```
-
-The `--network host` option is only for this local, standalone image test. The
-Docker Compose setup will connect the backend to the MySQL service through the
-Compose network and the hostname `mysql`.
-
-## Common Issues
-
-- `java: invalid source release: 21`: install JDK 21 or make sure `JAVA_HOME` points to JDK 21.
-- `Communications link failure`: MySQL is not running, `DB_URL` is wrong, or the `connectspace` database has not been created.
-- `Access denied for user`: `DB_USERNAME` or `DB_PASSWORD` is wrong, or the MySQL user does not have permission.
-- `401 Unauthorized`: the endpoint requires `Authorization: Bearer <token>`.
+Multi-stage, layered (dependencies change rarely, so updates pull a small layer), runs as a non-root user.
+CI publishes images to `ghcr.io/ynnhi2607/connect-be`.

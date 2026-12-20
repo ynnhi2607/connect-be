@@ -1,18 +1,12 @@
 plugins {
-    id 'org.springframework.boot' version '4.1.1' apply false
-}
-
-allprojects {
-    group = 'com.social'
-    version = '0.0.1-SNAPSHOT'
-
-    repositories {
-        mavenCentral()
-    }
+    alias(libs.plugins.spring.boot) apply false
 }
 
 subprojects {
     apply plugin: 'java'
+
+    group = 'com.connect'
+    version = '0.1.0-SNAPSHOT'
 
     java {
         toolchain {
@@ -20,11 +14,28 @@ subprojects {
         }
     }
 
-    tasks.withType(JavaCompile).configureEach {
-        options.encoding = 'UTF-8'
+    repositories {
+        mavenCentral()
     }
 
-    tasks.withType(Test).configureEach {
+    dependencies {
+        implementation platform(libs.spring.boot.bom)
+        implementation platform(libs.spring.modulith.bom)
+        testImplementation platform(libs.spring.boot.bom)
+        testImplementation platform(libs.spring.modulith.bom)
+        testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+        options.compilerArgs += ['-parameters', '-Xlint:all', '-Xlint:-processing', '-Xlint:-serial']
+    }
+
+    tasks.named('test') {
         useJUnitPlatform()
+        testLogging {
+            events 'failed', 'skipped'
+            exceptionFormat 'full'
+        }
     }
 }

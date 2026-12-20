@@ -1,0 +1,14 @@
+plugins {
+    id 'java-library'
+}
+
+// Event streaming infrastructure: the outbox relay and the transports and consumers behind it.
+// The domain (core) only writes outbox rows; it never sees Kafka or Redis.
+dependencies {
+    api project(':core')
+    api 'org.springframework.boot:spring-boot-starter-kafka'
+    api 'org.springframework.boot:spring-boot-starter-data-redis'
+    implementation 'org.springframework.boot:spring-boot-starter-jackson'
+    // LISTEN/NOTIFY on the relay's pinned connection.
+    implementation 'org.postgresql:postgresql'
+}

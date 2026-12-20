@@ -1,22 +1,72 @@
 plugins {
-    id 'org.springframework.boot'
+    alias(libs.plugins.spring.boot)
 }
 
 dependencies {
-    implementation platform('org.springframework.boot:spring-boot-dependencies:4.1.1')
-    developmentOnly platform('org.springframework.boot:spring-boot-dependencies:4.1.1')
     implementation project(':core')
-    implementation 'org.springframework.boot:spring-boot-starter-actuator'
-    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.1.0'
+    implementation project(':stream')
+    developmentOnly platform(libs.spring.boot.bom)
 
-    implementation 'org.springframework.boot:spring-boot-starter-flyway'
-    runtimeOnly 'org.flywaydb:flyway-mysql'
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-websocket'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'org.springframework.boot:spring-boot-starter-security'
+    implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-client'
+    implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+    implementation 'org.springframework.boot:spring-boot-starter-session-data-redis'
+    implementation libs.springdoc.webmvc
 
     developmentOnly 'org.springframework.boot:spring-boot-devtools'
-    runtimeOnly 'com.mysql:mysql-connector-j'
+    developmentOnly 'org.springframework.boot:spring-boot-docker-compose'
 
-    testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
-    testImplementation 'org.springframework.boot:spring-boot-starter-validation-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
-    testRuntimeOnly 'com.h2database:h2'
+    testImplementation 'org.springframework.boot:spring-boot-starter-security-test'
+    testImplementation 'org.springframework.boot:spring-boot-testcontainers'
+    testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
+    testImplementation 'org.testcontainers:testcontainers-postgresql'
+    testImplementation 'org.testcontainers:testcontainers-kafka'
+    testImplementation 'org.awaitility:awaitility'
+}
+
+def contract = rootProject.file('contracts/openapi.yaml')
+
+tasks.named('test') {
+    systemProperty 'contractFile', contract.absolutePath
+    systemProperty 'updateContract', project.hasProperty('updateContract')
+    inputs.files(rootProject.fileTree('contracts'))
+    outputs.upToDateWhen { !project.hasProperty('updateContract') }
+}
+
+// Local convenience: `./gradlew bootRun` exports KEY=VALUE pairs from the optional, git-ignored
+// root `.env` (e.g. GOOGLE_CLIENT_ID, SPRING_PROFILES_ACTIVE=google) and starts the root
+// compose.yaml. Variables already set in the shell win. Containers and production never read it.
+tasks.named('bootRun') {
+    def envFile = rootProject.file('.env')
+    inputs.files(rootProject.fileTree(rootProject.projectDir) { include '.env' })
+    systemProperty 'spring.docker.compose.file', rootProject.file('compose.yaml').absolutePath
+    doFirst {
+        if (!envFile.exists()) {
+            return
+        }
+        envFile.eachLine { line ->
+            def entry = line.trim()
+            if (!entry || entry.startsWith('#') || !entry.contains('=')) {
+                return
+            }
+            def key = entry.substring(0, entry.indexOf('=')).trim().replaceFirst(/^export\s+/, '')
+            def value = entry.substring(entry.indexOf('=') + 1).trim().replaceAll(/^(['"])(.*)\1$/, '$2')
+            if (key && System.getenv(key) == null) {
+                environment(key, value)
+            }
+        }
+        logger.lifecycle('Loaded environment from .env')
+    }
+}
+
+tasks.named('bootJar') {
+    archiveFileName = 'app.jar'
+}
+
+tasks.named('jar') {
+    enabled = false
 }

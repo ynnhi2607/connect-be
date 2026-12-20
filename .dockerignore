@@ -14,4 +14,7 @@
 !.env.example
 
 gradle.properties
-README.md
+README.mdcontracts
+docs
+compose.yaml
+node_modules

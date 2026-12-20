@@ -1,0 +1,32 @@
+# Local development dependencies. Host ports are random (127.0.0.1::port) to avoid clashes;
+# `./gradlew bootRun` starts these (spring-boot-docker-compose) and discovers the ports itself.
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: connect
+      POSTGRES_USER: connect
+      POSTGRES_PASSWORD: connect
+    ports:
+      - "127.0.0.1::5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+
+  redis:
+    image: redis:8-alpine
+    ports:
+      - "127.0.0.1::6379"
+
+  # Voice channels (phase 5b). Dev mode: API key "devkey", secret "secret"; fixed ports because the
+  # browser connects to them directly (7880 signalling, 7881 TCP and 7882 UDP media). Advertises
+  # 127.0.0.1 so browsers on this machine can reach the media ports.
+  livekit:
+    image: livekit/livekit-server:v1.9.0
+    command: --dev --bind 0.0.0.0 --node-ip 127.0.0.1
+    ports:
+      - "127.0.0.1:7880:7880"
+      - "127.0.0.1:7881:7881"
+      - "127.0.0.1:7882:7882/udp"
+
+volumes:
+  postgres_data:
