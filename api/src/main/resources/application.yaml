@@ -84,6 +84,7 @@ app:
       social: { capacity: 20, per-second: 0.5 }
       invite-join: { capacity: 10, per-second: 0.2 }
       call-start: { capacity: 5, per-second: 0.1 }
+      voice-join: { capacity: 10, per-second: 0.2 }
   # One-to-one WebRTC calls. TURN (coturn with use-auth-secret) is needed for peers behind symmetric
   # NATs; without it only STUN is offered. See ADR-0010.
   calls:
@@ -91,6 +92,13 @@ app:
     stun-urls: ${STUN_URLS:stun:stun.l.google.com:19302}
     turn-urls: ${TURN_URLS:}
     turn-secret: ${TURN_SECRET:}
+  # Voice channels through a LiveKit SFU (self-hosted or LiveKit Cloud). Empty key disables voice.
+  # Local: compose.yaml runs LiveKit in dev mode (key "devkey", secret "secret"); see README. ADR-0011.
+  voice:
+    url: ${LIVEKIT_URL:ws://localhost:7880}
+    api-url: ${LIVEKIT_API_URL:}
+    api-key: ${LIVEKIT_API_KEY:}
+    api-secret: ${LIVEKIT_API_SECRET:}
 
 springdoc:
   # Deterministic output so contracts/openapi.yaml diffs only when the API really changes.

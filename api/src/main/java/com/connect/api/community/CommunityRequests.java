@@ -1,5 +1,6 @@
 package com.connect.api.community;
 
+import com.connect.core.community.ChannelKind;
 import com.connect.core.community.ServerRole;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -16,6 +17,10 @@ final class CommunityRequests {
     }
 
     record ChannelName(@NotBlank @Size(max = 100) String name) {
+    }
+
+    /** @param kind TEXT (default) or VOICE */
+    record CreateChannel(@NotBlank @Size(max = 100) String name, ChannelKind kind) {
     }
 
     record RoleChange(@NotNull ServerRole role) {

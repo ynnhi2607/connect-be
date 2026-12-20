@@ -41,7 +41,7 @@ public final class CommunityException extends DomainException {
 
     public static CommunityException lastChannel() {
         return new CommunityException(ErrorCategory.CONFLICT, "last_channel",
-                "A server must keep at least one channel.");
+                "A server must keep at least one text channel.");
     }
 
     public static CommunityException ownerCannotLeave() {
@@ -104,6 +104,21 @@ public final class CommunityException extends DomainException {
     public static CommunityException notAGroup() {
         return new CommunityException(ErrorCategory.CONFLICT, "not_a_group",
                 "Only group conversations have members to add, remove or a name.");
+    }
+
+    public static CommunityException invalidChannelKind() {
+        return new CommunityException(ErrorCategory.VALIDATION, "invalid_channel_kind",
+                "A server channel is either TEXT or VOICE.");
+    }
+
+    /** Messages go to text channels and conversations, not voice channels. */
+    public static CommunityException notATextChannel() {
+        return new CommunityException(ErrorCategory.CONFLICT, "not_a_text_channel",
+                "Messages can only be sent to text channels.");
+    }
+
+    public static CommunityException notAVoiceChannel() {
+        return new CommunityException(ErrorCategory.CONFLICT, "not_a_voice_channel", "This is not a voice channel.");
     }
 
     public static CommunityException notADirectConversation() {

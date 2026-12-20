@@ -46,13 +46,21 @@ public class ChannelService {
 
     @Transactional
     public ChannelView create(UUID actorId, UUID serverId, String rawName) {
+        return create(actorId, serverId, rawName, ChannelKind.TEXT);
+    }
+
+    /** Creates a text or voice channel (owner or moderator). */
+    @Transactional
+    public ChannelView create(UUID actorId, UUID serverId, String rawName, ChannelKind kind) {
+        if (kind.isDirect()) {
+            throw CommunityException.invalidChannelKind();
+        }
         access.requireModerator(serverId, actorId);
         String name = Channel.normalizeName(rawName).orElseThrow(CommunityException::invalidChannelName);
         if (channels.existsByServerIdAndName(serverId, name)) {
             throw CommunityException.channelNameTaken();
         }
-        Channel channel = new Channel(serverId, name, ChannelKind.TEXT, channels.maxPosition(serverId) + 1,
-                clock.instant());
+        Channel channel = new Channel(serverId, name, kind, channels.maxPosition(serverId) + 1, clock.instant());
         return ChannelView.of(saveUnique(channel));
     }
 
@@ -72,15 +80,16 @@ public class ChannelService {
     }
 
     /**
-     * Deletes a channel, keeping at least one per server. The server row is locked first so two
-     * concurrent deletions cannot both pass the "more than one channel" check.
+     * Deletes a channel, keeping at least one text channel per server. The server row is locked first so
+     * two concurrent deletions cannot both pass the "more than one text channel" check.
      */
     @Transactional
     public void delete(UUID actorId, UUID channelId) {
         Channel channel = access.requireServerChannel(channelId, actorId);
         access.requireModerator(channel.getServerId(), actorId);
         servers.lockById(channel.getServerId());
-        if (channels.countByServerId(channel.getServerId()) <= 1) {
+        if (channel.getKind() == ChannelKind.TEXT
+                && channels.countByServerIdAndKind(channel.getServerId(), ChannelKind.TEXT) <= 1) {
             throw CommunityException.lastChannel();
         }
         channels.delete(channel);

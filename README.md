@@ -4,7 +4,7 @@ Spring Boot backend for Connect, a real-time community chat (servers, channels, 
 portfolio project with production practices: verified module boundaries, tests on real infrastructure,
 explicit invariants and architecture decision records.
 
-> Status: **phase 5a (one-to-one WebRTC calls)**. See [docs/roadmap.md](docs/roadmap.md) for what is built and what is next.
+> Status: **phase 5b (voice channels with LiveKit)**. See [docs/roadmap.md](docs/roadmap.md) for what is built and what is next.
 
 ## Stack
 
@@ -57,6 +57,18 @@ and chat: sockets land on different nodes and still receive every event. Fault l
 `docker compose -f compose.full.yaml pause kafka` (sends still succeed, the outbox grows), then
 `unpause kafka` (it drains in order).
 
+### Voice channels (optional)
+
+`compose.yaml` also starts LiveKit in dev mode on ports 7880-7882. Add its fixed dev key pair to your
+`.env` (see `.env.example`):
+
+```bash
+LIVEKIT_API_KEY=devkey
+LIVEKIT_API_SECRET=secret
+```
+
+Without them voice is disabled (joining a voice channel answers 503 `voice_unavailable`).
+
 ### Google sign-in (optional)
 
 1. In Google Cloud Console create an OAuth client of type *Web application*.
@@ -95,6 +107,8 @@ Runs everything against real PostgreSQL, Redis, Kafka and an OIDC provider in co
 | `RevocationTests` | **T14**: outsiders denied history/events/head/subscribe, a demoted moderator loses moderation at once, a stale subscription is closed by the audit even when the revocation broadcast was lost |
 | `RedisOutageTests` | **T15**: Redis paused → fast 503 with Retry-After, durable writes wait in the outbox; after recovery the same session works, the outbox drains and the client receives the event |
 | `CallSignalingTests`, `IceServersTests` | Every tab rings and the first answer wins, SDP/ICE only between the two sockets, block forbids calling both ways, groups and outsiders refused, busy, ring timeout, decline, offline callee, dropped socket ends the call, signalling across two nodes, TURN REST credentials |
+| `VoiceChannelTests` | Members get room-scoped 5-minute LiveKit tokens (3 people, same room, own identity), outsiders 404, text channels and messages to voice channels refused, removing a member calls RemoveParticipant, deleting the channel deletes the room, the audit removes non-members, voice states |
+| `LiveKitInteropTests` | Against a real LiveKit server: the room service accepts our admin token, `/rtc/validate` accepts our join token, a wrong secret is refused |
 | `LiteStreamTests` | Production profile: relay drains the outbox into every consumer; T08 in-process; **T12** a lost final Pub/Sub event is revealed by the head and repaired from the log; live frames equal logged events |
 | `MessageMutationTests` | Edit with `If-Match` (428/409), no-op edits, author/moderator rules, tombstones, desired-state reactions, limits, replay |
 | `MessagingApiTests` | Idempotent replay, **T03** key reuse → 409, keyset history, limits, access revocation |
@@ -140,6 +154,7 @@ api/                                    Spring Boot application (HTTP)
     api/realtime/                       WebSocket gateway, Redis fan-out subscriber, presence
     api/ratelimit/                      token-bucket rate limiting (@RateLimited)
     api/calls/                          call state (Redis), ICE servers and TURN credentials
+    api/voice/                          LiveKit tokens, room service client, revocation and audit
     api/web/ api/config/                problem details, request ids, OpenAPI
 compose.yaml / compose.full.yaml        local dependencies / full two-node stack with Kafka
 contracts/openapi.yaml                  published REST contract
@@ -159,6 +174,7 @@ docs/                                   spec, roadmap, ADRs
 - [ADR-0008](docs/adr/0008-presence-typing-unread.md) Presence, typing, read state and mentions
 - [ADR-0009](docs/adr/0009-rate-limiting-and-degraded-modes.md) Rate limiting, Redis outages and revocation hardening
 - [ADR-0010](docs/adr/0010-one-to-one-calls-webrtc.md) One-to-one calls with plain WebRTC
+- [ADR-0011](docs/adr/0011-voice-channels-livekit.md) Voice channels through a LiveKit SFU
 
 ## Docker image
 
