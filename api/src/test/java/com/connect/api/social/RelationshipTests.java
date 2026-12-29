@@ -67,6 +67,26 @@ class RelationshipTests extends IntegrationTest {
     }
 
     @Test
+    void aNewDisplayNameIsTrimmedAndSeenByFriends() {
+        Session ana = signUp("Ana");
+        Session bob = signUp("Bob");
+        befriend(ana, bob);
+
+        JsonNode profile = ana.browser().exchange("PUT", "/api/v1/me/display-name",
+                Map.of("displayName", "  Ana Lê  "), Map.of()).assertStatus(200).json();
+        assertThat(profile.get("displayName").asString()).isEqualTo("Ana Lê");
+
+        JsonNode friends = bob.browser().get("/api/v1/relationships").assertStatus(200).json();
+        assertThat(friends.toString()).contains("\"displayName\":\"Ana Lê\"");
+
+        assertThat(ana.browser().exchange("PUT", "/api/v1/me/display-name", Map.of("displayName", "   "), Map.of())
+                .assertStatus(400).json().get("code").asString()).isEqualTo("validation_failed");
+        assertThat(ana.browser().exchange("PUT", "/api/v1/me/display-name",
+                Map.of("displayName", "x".repeat(81)), Map.of()).assertStatus(400).json().get("code").asString())
+                .isEqualTo("validation_failed");
+    }
+
+    @Test
     void unknownUsernamesAndSelfRequestsAreRejected() {
         Session ana = signUp("Ana");
         assertThat(ana.browser().post("/api/v1/relationships", Map.of("username", "nobody_" + System.nanoTime()))
