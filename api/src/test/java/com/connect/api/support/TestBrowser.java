@@ -65,6 +65,12 @@ public final class TestBrowser {
         return send(builder.method(method, HttpRequest.BodyPublishers.ofString(JSON.writeValueAsString(body))));
     }
 
+    /** PUT with a raw (non-JSON) body, e.g. an image upload. */
+    public Response putBytes(String path, byte[] body, String contentType) {
+        return send(withCsrf(request(path)).header("Content-Type", contentType)
+                .PUT(HttpRequest.BodyPublishers.ofByteArray(body)));
+    }
+
     public Response get(String pathOrUrl) {
         return send(request(pathOrUrl).GET());
     }

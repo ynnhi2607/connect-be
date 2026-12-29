@@ -86,6 +86,11 @@ public class User {
         this.updatedAt = now;
     }
 
+    public void changeDisplayName(String trimmedDisplayName, Instant now) {
+        this.displayName = trimmedDisplayName;
+        this.updatedAt = now;
+    }
+
     public String getDisplayName() {
         return displayName;
     }

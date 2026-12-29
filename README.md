@@ -1,18 +1,60 @@
-# Connect — backend
+# Connect
 
-Spring Boot backend for Connect, a real-time community chat (servers, channels, DMs, voice) built as a
-portfolio project with production practices: verified module boundaries, tests on real infrastructure,
-explicit invariants and architecture decision records.
+A real-time community chat in the spirit of Discord: servers and channels, direct messages, voice
+rooms and video calls. This repository is the backend; the web client and the deployment setup live
+in their own repositories.
 
-> Status: **phase 5b (voice channels with LiveKit)**. See [docs/roadmap.md](docs/roadmap.md) for what is built and what is next.
+[Live demo](https://connect-nanest.duckdns.org) ·
+[Frontend](https://github.com/ynnhi2607/connect) ·
+[Deployment](https://github.com/ynnhi2607/connect-deploy) ·
+[Roadmap](docs/roadmap.md)
 
-## Stack
+<!--
+  Screenshot or short demo: save it as docs/images/demo.gif (or .png) and replace this comment with
+  ![Connect](docs/images/demo.gif)
+-->
 
-Java 21 · Spring Boot 4.2 · Spring Security 7 (sessions + OIDC) · Spring Session Redis ·
-Spring Data JPA · PostgreSQL 18 · Flyway · Apache Kafka 4 (Spring Kafka) · Redis Pub/Sub ·
-Spring Modulith · springdoc-openapi · JUnit 5 · Testcontainers
+## Features
 
-## How an event travels
+- Servers with text and voice channels, roles and invite links
+- Live messaging with edits, reactions, mentions, unread counts and typing indicators
+- Friends, blocks, one-to-one and group direct messages, online presence
+- Voice channels with screen sharing, one-to-one voice and video calls
+- Email/password and Google sign-in, profile pictures, light and dark themes
+
+## Tech stack
+
+| | |
+|---|---|
+| Backend | Java 21, Spring Boot 4, Spring Security, Spring Modulith, JPA and JdbcClient, Flyway |
+| Data and messaging | PostgreSQL 18, Redis 8, Apache Kafka 4 (local and CI profile) |
+| Realtime and media | WebSocket, WebRTC with coturn, LiveKit |
+| Frontend | React 19, TypeScript, Vite, TanStack Query, Tailwind CSS ([repository](https://github.com/ynnhi2607/connect)) |
+| Testing | JUnit 5, Testcontainers, Vitest, MSW |
+| Delivery | Docker, GitHub Actions, Nginx, Azure VM |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  B[Browser] -->|HTTPS, WebSocket| N[Nginx]
+  N --> FE[Web client]
+  N --> API[API and realtime gateway]
+  API --> PG[(PostgreSQL)]
+  API --> RD[(Redis)]
+  B <-->|WebRTC| B2[Browser]
+  B2 -.- T[TURN server]
+  B <-->|voice rooms| LK[LiveKit]
+  API -->|room tokens| LK
+```
+
+The backend is a modular monolith (one deployable, module boundaries checked in tests). PostgreSQL
+holds all durable state, including an append-only event log per channel; Redis carries sessions,
+presence, rate limits and the fan-out of live events to WebSocket connections. In production
+everything runs on a single small VM; locally and in CI the same code also runs as two gateway nodes
+and a worker connected through Kafka. Design notes for each area are in [docs/adr](docs/adr).
+
+### How a message travels
 
 ```mermaid
 flowchart LR
@@ -33,7 +75,7 @@ PostgreSQL is the source of truth; Kafka is the durable transport; Redis is a be
 Production (one 1 GB VM) runs the **lite** profile: the relay hands events to the same consumers
 in-process instead of Kafka ([ADR-0006](docs/adr/0006-outbox-kafka-fanout.md)).
 
-## Run locally
+## Getting started
 
 Requirements: JDK 21 and Docker.
 
