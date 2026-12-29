@@ -1,6 +1,7 @@
 package com.connect.core.identity.exception;
 
 import com.connect.core.identity.AccountService;
+import com.connect.core.identity.AvatarService;
 import com.connect.core.shared.error.DomainException;
 import com.connect.core.shared.error.ErrorCategory;
 
@@ -52,6 +53,16 @@ public final class IdentityException extends DomainException {
     public static IdentityException lastSignInMethod() {
         return new IdentityException(ErrorCategory.CONFLICT, "last_sign_in_method",
                 "This is your only way to sign in. Set a password before unlinking it.");
+    }
+
+    public static IdentityException invalidAvatar() {
+        return new IdentityException(ErrorCategory.VALIDATION, "invalid_avatar",
+                "Profile pictures must be PNG, JPEG or WebP images.");
+    }
+
+    public static IdentityException avatarTooLarge() {
+        return new IdentityException(ErrorCategory.VALIDATION, "avatar_too_large",
+                "Profile pictures must be at most " + AvatarService.MAX_BYTES / 1024 + " KB.");
     }
 
     public static IdentityException invalidUsername() {

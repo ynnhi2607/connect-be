@@ -697,6 +697,66 @@ paths:
       summary: The signed-in user's profile and linked identities
       tags:
       - Me
+  /api/v1/me/avatar:
+    delete:
+      operationId: removeAvatar
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+          description: OK
+      summary: Remove the profile picture
+      tags:
+      - Me
+    put:
+      operationId: changeAvatar
+      requestBody:
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/webp:
+            schema:
+              type: string
+              format: binary
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+          description: OK
+      summary: "Upload a profile picture (PNG, JPEG or WebP, at most 256 KB; the raw\
+        \ image is the body)"
+      tags:
+      - Me
+  /api/v1/me/display-name:
+    put:
+      operationId: changeDisplayName
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DisplayNameChange"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+          description: OK
+      summary: "Change the display name shown to others (1-80 characters, trimmed)"
+      tags:
+      - Me
   /api/v1/me/identities/{provider}:
     delete:
       operationId: unlink
@@ -1209,6 +1269,27 @@ paths:
       summary: Who is in each voice channel of the server (occupied channels only)
       tags:
       - Voice
+  /api/v1/users/{userId}/avatar:
+    get:
+      operationId: avatar
+      parameters:
+      - in: path
+        name: userId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+          description: The image
+      summary: A user's profile picture; 404 when they have none
+      tags:
+      - Me
 components:
   schemas:
     ChannelEventEnvelope:
@@ -1409,6 +1490,15 @@ components:
       - id
       - kind
       - participants
+    DisplayNameChange:
+      type: object
+      properties:
+        displayName:
+          type: string
+          maxLength: 80
+          minLength: 0
+      required:
+      - displayName
     EventPage:
       type: object
       properties:
@@ -1945,6 +2035,13 @@ components:
     UserProfile:
       type: object
       properties:
+        avatarVersion:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: Changes whenever the profile picture changes; null when there
+            is none
         createdAt:
           type: string
           format: date-time

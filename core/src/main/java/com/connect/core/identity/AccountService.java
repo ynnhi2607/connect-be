@@ -5,6 +5,7 @@ import com.connect.core.identity.dto.UserProfile;
 import com.connect.core.identity.dto.UserSummary;
 import com.connect.core.identity.exception.IdentityException;
 import com.connect.core.identity.model.User;
+import com.connect.core.identity.repository.AvatarRepository;
 import com.connect.core.identity.repository.UserIdentityRepository;
 import com.connect.core.identity.repository.UserRepository;
 import java.nio.charset.StandardCharsets;
@@ -30,14 +31,16 @@ public class AccountService {
     private final UserIdentityRepository identities;
     private final PasswordEncoder passwordEncoder;
     private final Usernames usernames;
+    private final AvatarRepository avatars;
     private final Clock clock;
 
     public AccountService(UserRepository users, UserIdentityRepository identities, PasswordEncoder passwordEncoder,
-            Usernames usernames, Clock clock) {
+            Usernames usernames, AvatarRepository avatars, Clock clock) {
         this.users = users;
         this.identities = identities;
         this.passwordEncoder = passwordEncoder;
         this.usernames = usernames;
+        this.avatars = avatars;
         this.clock = clock;
     }
 
@@ -84,6 +87,21 @@ public class AccountService {
             } catch (DataIntegrityViolationException raceLost) {
                 throw IdentityException.usernameTaken();
             }
+        }
+        return profile(userId);
+    }
+
+    /**
+     * Renames the user. Names are read live wherever they are shown (messages, members, friends), so
+     * nothing else needs updating; open realtime connections pick the new name up when they reconnect.
+     */
+    @Transactional
+    public UserProfile changeDisplayName(UUID userId, String rawDisplayName) {
+        String displayName = rawDisplayName.strip();
+        User user = users.findById(userId).orElseThrow(IdentityException::userNotFound);
+        if (!displayName.equals(user.getDisplayName())) {
+            user.changeDisplayName(displayName, clock.instant());
+            users.saveAndFlush(user);
         }
         return profile(userId);
     }
@@ -140,7 +158,7 @@ public class AccountService {
                 .map(identity -> new UserProfile.LinkedIdentity(identity.getProvider(), identity.getLinkedAt()))
                 .toList();
         return new UserProfile(user.getId(), user.getEmail(), user.getUsername(), user.getDisplayName(),
-                user.hasPassword(), linked, user.getCreatedAt());
+                user.hasPassword(), linked, user.getCreatedAt(), avatars.version(userId).orElse(null));
     }
 
     /** Removes an external identity unless it is the user's last way to sign in. */
