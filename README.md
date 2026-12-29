@@ -1,89 +1,60 @@
 # Connect
 
-**A Discord-style community chat, built end to end and running in production.**
-Servers and channels, friends and direct messages, live presence, voice rooms with screen sharing and
-1:1 video calls, on a single 1 GB cloud VM.
+A real-time community chat in the spirit of Discord: servers and channels, direct messages, voice
+rooms and video calls. This repository is the backend; the web client and the deployment setup live
+in their own repositories.
 
-**[Live demo → connect-nanest.duckdns.org](https://connect-nanest.duckdns.org)** ·
+[Live demo](https://connect-nanest.duckdns.org) ·
 [Frontend](https://github.com/ynnhi2607/connect) ·
-Backend (this repo) ·
-[Deployment](https://github.com/ynnhi2607/connect-deploy)
+[Deployment](https://github.com/ynnhi2607/connect-deploy) ·
+[Roadmap](docs/roadmap.md)
 
 <!--
-  Demo media: record a ~60 s screen capture (two browsers side by side: a message arriving live,
-  a reaction, joining a voice room, a 1:1 video call), save it as docs/images/demo.gif and
-  replace this comment with: ![Connect demo](docs/images/demo.gif)
+  Screenshot or short demo: save it as docs/images/demo.gif (or .png) and replace this comment with
+  ![Connect](docs/images/demo.gif)
 -->
 
-## What it does
+## Features
 
-- **Communities**: create servers with text and voice channels, roles (owner, moderator, member) and
-  invite links; invite friends straight from the server, the link arrives in their DMs as a join card.
-- **Messaging**: live delivery over WebSocket, edits, deletes, reactions, @mentions with an inbox,
-  unread badges, typing indicators, and no lost or duplicated messages across reconnects.
-- **People**: usernames, friend requests, blocks, 1:1 and group DMs, online presence, profile pictures.
-- **Voice and video**: voice channels with screen sharing through a LiveKit SFU, and peer-to-peer
-  1:1 voice/video calls relayed through our own TURN server when needed.
-- **Accounts**: email/password or Google sign-in, account linking, light and dark themes.
+- Servers with text and voice channels, roles and invite links
+- Live messaging with edits, reactions, mentions, unread counts and typing indicators
+- Friends, blocks, one-to-one and group direct messages, online presence
+- Voice channels with screen sharing, one-to-one voice and video calls
+- Email/password and Google sign-in, profile pictures, light and dark themes
+
+## Tech stack
+
+| | |
+|---|---|
+| Backend | Java 21, Spring Boot 4, Spring Security, Spring Modulith, JPA and JdbcClient, Flyway |
+| Data and messaging | PostgreSQL 18, Redis 8, Apache Kafka 4 (local and CI profile) |
+| Realtime and media | WebSocket, WebRTC with coturn, LiveKit |
+| Frontend | React 19, TypeScript, Vite, TanStack Query, Tailwind CSS ([repository](https://github.com/ynnhi2607/connect)) |
+| Testing | JUnit 5, Testcontainers, Vitest, MSW |
+| Delivery | Docker, GitHub Actions, Nginx, Azure VM |
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  B[Browser<br/>React 19 SPA] -->|HTTPS + WSS| N[Nginx edge<br/>TLS]
-  N --> FE[Frontend<br/>static Nginx]
-  N --> API[Spring Boot API<br/>REST + WebSocket gateway]
-  API --> PG[(PostgreSQL 18<br/>source of truth, outbox)]
-  API --> RD[(Redis 8<br/>sessions, presence, rate limits,<br/>pub/sub fan-out)]
-  PG -. outbox relay .-> API
-  B <-->|WebRTC media| B2[Other browser]
-  B2 -. relayed when P2P fails .- T[coturn TURN]
-  B <-->|voice rooms| LK[LiveKit Cloud SFU]
-  API -->|signs room tokens,<br/>removes revoked members| LK
+  B[Browser] -->|HTTPS, WebSocket| N[Nginx]
+  N --> FE[Web client]
+  N --> API[API and realtime gateway]
+  API --> PG[(PostgreSQL)]
+  API --> RD[(Redis)]
+  B <-->|WebRTC| B2[Browser]
+  B2 -.- T[TURN server]
+  B <-->|voice rooms| LK[LiveKit]
+  API -->|room tokens| LK
 ```
 
-The **full profile** (local and CI) adds Kafka and runs two gateway nodes plus a worker behind a load
-balancer; production runs the **lite profile** of the same code on one VM (see below).
+The backend is a modular monolith (one deployable, module boundaries checked in tests). PostgreSQL
+holds all durable state, including an append-only event log per channel; Redis carries sessions,
+presence, rate limits and the fan-out of live events to WebSocket connections. In production
+everything runs on a single small VM; locally and in CI the same code also runs as two gateway nodes
+and a worker connected through Kafka. Design notes for each area are in [docs/adr](docs/adr).
 
-## Engineering highlights
-
-Each point links to the decision record or the test that proves it.
-
-- **Exactly-once effects on an at-least-once pipeline**: every message is written with its event and an
-  outbox row in one transaction; a leader-elected relay publishes to Kafka, consumers deduplicate
-  through an inbox. Proven with the broker paused, the relay crashing after the ack and consumers crashing
-  before the offset commit (`KafkaStreamTests` T07–T10, [ADR-0006](docs/adr/0006-outbox-kafka-fanout.md)).
-- **Gap-free ordering under concurrency**: 100 parallel writers through two app instances get sequence
-  numbers 1..100 with no gaps or duplicates; 50 retries of one command create one message
-  (`ConcurrentSendTests` T01–T02, idempotency keys, `If-Match` optimistic concurrency for edits).
-- **Realtime that survives disconnects**: clients catch up from the event log after a reconnect, and a lost
-  pub/sub frame is detected through the channel head and repaired (`RealtimeGatewayTests` T11/T17,
-  `LiteStreamTests` T12, [ADR-0005](docs/adr/0005-realtime-gateway.md)).
-- **Degrades instead of failing**: distributed token-bucket rate limits in Redis (Lua), local buckets at
-  half rate when Redis is down, fast 503 + `Retry-After` while durable writes wait in the outbox
-  (`RateLimitTests`, `RedisOutageTests` T15, [ADR-0009](docs/adr/0009-rate-limiting-and-degraded-modes.md)).
-- **Access revocation that sticks**: removing a member closes their live subscriptions, voice session and
-  LiveKit participant at once, with a periodic audit as a safety net (`RevocationTests` T14,
-  `VoiceChannelTests`, [ADR-0011](docs/adr/0011-voice-channels-livekit.md)).
-- **Security by default**: server-side sessions in HttpOnly cookies (no tokens in browser storage), CSRF on
-  every unsafe request, Google OIDC through the backend (BFF), outsiders get 404 so existence never leaks,
-  uploaded images verified by content and served with `nosniff` ([ADR-0003](docs/adr/0003-session-cookies.md),
-  [ADR-0004](docs/adr/0004-external-identity-linking.md)).
-- **Contract-first and tested on real infrastructure**: the OpenAPI contract is generated and checked in
-  CI, the frontend generates its types from it; integration tests run against real PostgreSQL, Redis,
-  Kafka, LiveKit and an OIDC provider in containers; module boundaries are verified by Spring Modulith.
-- **Shipped and operated**: Docker images per repo, CI on every PR, a manual production CD, a scripted
-  MySQL → PostgreSQL cutover with a runbook, nightly database backups on a systemd timer.
-
-The project is planned and tracked in phases: [docs/roadmap.md](docs/roadmap.md).
-
-## Stack
-
-Java 21 · Spring Boot 4.2 · Spring Security 7 (sessions + OIDC) · Spring Session Redis ·
-Spring Data JPA · PostgreSQL 18 · Flyway · Apache Kafka 4 (Spring Kafka) · Redis Pub/Sub ·
-Spring Modulith · springdoc-openapi · JUnit 5 · Testcontainers
-
-## How an event travels
+### How a message travels
 
 ```mermaid
 flowchart LR
@@ -104,7 +75,7 @@ PostgreSQL is the source of truth; Kafka is the durable transport; Redis is a be
 Production (one 1 GB VM) runs the **lite** profile: the relay hands events to the same consumers
 in-process instead of Kafka ([ADR-0006](docs/adr/0006-outbox-kafka-fanout.md)).
 
-## Run locally
+## Getting started
 
 Requirements: JDK 21 and Docker.
 
