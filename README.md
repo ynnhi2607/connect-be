@@ -1,5 +1,9 @@
 # Connect
 
+[![Backend CI](https://github.com/ynnhi2607/connect-be/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ynnhi2607/connect-be/actions/workflows/ci.yml)
+[![Frontend CI](https://github.com/ynnhi2607/connect/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ynnhi2607/connect/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 A real-time community chat in the spirit of Discord: servers and channels, direct messages, voice
 rooms and video calls. This repository is the backend; the web client and the deployment setup live
 in their own repositories.
@@ -9,29 +13,65 @@ in their own repositories.
 [Deployment](https://github.com/ynnhi2607/connect-deploy) ·
 [Roadmap](docs/roadmap.md)
 
-<!--
-  Screenshot or short demo: save it as docs/images/demo.gif (or .png) and replace this comment with
-  ![Connect](docs/images/demo.gif)
--->
+## Contents
+
+- [Features](#features)
+- [Tech stack](#tech-stack)
+- [Architecture](#architecture)
+- [Quick start](#quick-start)
+- [Demo](#demo)
+- [API documentation](#api-documentation)
+- [Tests](#tests)
+- [Project layout](#project-layout)
+- [Documentation](#documentation)
+- [License](#license)
 
 ## Features
 
-- Servers with text and voice channels, roles and invite links
-- Live messaging with edits, reactions, mentions, unread counts and typing indicators
-- Friends, blocks, one-to-one and group direct messages, online presence
-- Voice channels with screen sharing, one-to-one voice and video calls
-- Email/password and Google sign-in, profile pictures, light and dark themes
+**Communities**
+- **Servers and channels**: text and voice channels, owner, moderator and member roles
+- **Invites**: expiring links with a use limit, or invite a friend directly from the server
+- **Moderation**: promote, demote and remove members; removed members lose access immediately
+
+**Messaging**
+- **Live delivery** over WebSocket, with catch-up after a reconnect
+- **Edits, deletes and reactions**, safe to retry on a flaky connection
+- **Mentions and inbox**: `@username` mentions, unread badges per channel and server, typing indicators
+
+**People**
+- **Friends**: requests by username, accept, decline, block
+- **Direct messages**: one-to-one and small groups, online presence
+- **Profiles**: display name, username, profile picture
+
+**Voice and video**
+- **Voice channels** with screen sharing (LiveKit)
+- **One-to-one calls**: voice or video between two browsers, relayed through a TURN server when needed
+
+**Accounts**
+- **Sign-in** with email and password or Google, with account linking
+- **Sessions** in HttpOnly cookies with CSRF protection; light and dark themes in the client
 
 ## Tech stack
 
-| | |
-|---|---|
-| Backend | Java 21, Spring Boot 4, Spring Security, Spring Modulith, JPA and JdbcClient, Flyway |
-| Data and messaging | PostgreSQL 18, Redis 8, Apache Kafka 4 (local and CI profile) |
-| Realtime and media | WebSocket, WebRTC with coturn, LiveKit |
-| Frontend | React 19, TypeScript, Vite, TanStack Query, Tailwind CSS ([repository](https://github.com/ynnhi2607/connect)) |
-| Testing | JUnit 5, Testcontainers, Vitest, MSW |
-| Delivery | Docker, GitHub Actions, Nginx, Azure VM |
+**Backend**
+- **Language and framework**: Java 21, Spring Boot 4, Spring Modulith (module boundaries)
+- **Security**: Spring Security 7, Spring Session (Redis), OAuth 2.0 / OIDC client
+- **Persistence**: PostgreSQL 18, Spring Data JPA, JdbcClient, Flyway migrations
+- **Realtime**: native WebSocket gateway, Redis Pub/Sub fan-out
+- **Messaging**: transactional outbox; Apache Kafka 4 in the full profile
+- **Voice and video**: LiveKit server SDK (room tokens), coturn (TURN credentials)
+- **API**: REST with RFC 9457 problem details, springdoc-openapi
+
+**Frontend** ([repository](https://github.com/ynnhi2607/connect))
+- React 19, TypeScript, Vite, React Router, TanStack Query, Tailwind CSS 4, livekit-client
+
+**Testing**
+- JUnit 5 and Testcontainers (PostgreSQL, Redis, Kafka, LiveKit, an OIDC provider)
+- Vitest, Testing Library and MSW in the client
+
+**Delivery**
+- Docker images built in GitHub Actions and published to GHCR
+- Nginx with TLS on an Azure VM, manual production workflow ([deployment repository](https://github.com/ynnhi2607/connect-deploy))
 
 ## Architecture
 
@@ -75,17 +115,23 @@ PostgreSQL is the source of truth; Kafka is the durable transport; Redis is a be
 Production (one 1 GB VM) runs the **lite** profile: the relay hands events to the same consumers
 in-process instead of Kafka ([ADR-0006](docs/adr/0006-outbox-kafka-fanout.md)).
 
-## Getting started
+## Quick start
 
-Requirements: JDK 21 and Docker.
-
-```bash
-./gradlew bootRun
-```
-
-`bootRun` starts PostgreSQL and Redis from [compose.yaml](compose.yaml) and connects to them
-automatically. The API listens on `http://localhost:8080`, Swagger UI on
-`http://localhost:8080/swagger-ui.html`.
+1. **Requirements**: JDK 21, Docker, and Node.js 22 for the web client.
+2. **Clone both repositories** side by side:
+   ```bash
+   git clone https://github.com/ynnhi2607/connect-be.git be
+   git clone https://github.com/ynnhi2607/connect.git fe
+   ```
+3. **Optional settings**: `cp be/.env.example be/.env` for Google sign-in and local voice channels
+   (everything else works without it).
+4. **Start the backend**: `cd be && ./gradlew bootRun` (starts PostgreSQL and Redis from
+   [compose.yaml](compose.yaml) and connects to them).
+5. **Start the web client**: `cd fe && npm ci && npm run dev`.
+6. **Open**:
+   - Web client: http://localhost:5173
+   - API: http://localhost:8080
+   - Swagger UI: http://localhost:8080/swagger-ui.html
 
 ### Full profile: two nodes and Kafka
 
@@ -122,7 +168,54 @@ Without them voice is disabled (joining a voice channel answers 503 `voice_unava
 
 `.env` is git-ignored and never copied into images. Never commit these values.
 
-## Test
+## Demo
+
+<!--
+  Short GIFs (10-20 s each) go in docs/images/. Replace each comment with the image line, e.g.
+  ![Live chat](docs/images/chat.gif)
+-->
+
+**Live chat**: two browsers side by side, a message, a reaction and an edit arriving instantly.
+<!-- ![Live chat](docs/images/chat.gif) -->
+
+**Voice channel**: joining a voice room and sharing a screen.
+<!-- ![Voice channel](docs/images/voice.gif) -->
+
+**Video call**: a one-to-one call from a direct message.
+<!-- ![Video call](docs/images/call.gif) -->
+
+**Invites**: inviting a friend from a server and joining from the card in their messages.
+<!-- ![Invites](docs/images/invite.gif) -->
+
+## API documentation
+
+- **Swagger UI** (local): http://localhost:8080/swagger-ui.html (disabled in production)
+- **REST contract**: [contracts/openapi.yaml](contracts/openapi.yaml), checked against the running API in CI;
+  the web client generates its types from it
+- **Realtime protocol**: [contracts/asyncapi.yaml](contracts/asyncapi.yaml)
+
+Main endpoints:
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/v1/auth/register`, `POST /api/v1/auth/login` | Create an account, sign in |
+| `GET /api/v1/me` | The signed-in user's profile |
+| `POST /api/v1/servers`, `GET /api/v1/servers/{id}` | Create and open a server |
+| `POST /api/v1/servers/{id}/invites`, `POST /api/v1/invites/{token}/join` | Invite and join |
+| `GET`, `POST /api/v1/channels/{id}/messages` | History and sending |
+| `POST /api/v1/dms` | Open a direct conversation |
+| `POST /api/v1/channels/{id}/voice/token` | Join a voice channel (LiveKit room token) |
+| `/ws/v1` (WebSocket) | Live events, presence, typing, call signalling |
+
+Conventions:
+
+- Base path `/api/v1`. Contract: [contracts/openapi.yaml](contracts/openapi.yaml).
+- Authentication: HttpOnly session cookie `CONNECT_SESSION`. Unsafe requests must send `X-XSRF-TOKEN`
+  with the value of the `XSRF-TOKEN` cookie (`GET /api/v1/auth/csrf` issues it).
+- Errors: RFC 9457 `application/problem+json` with a stable `code` and the `requestId`, which is also
+  returned in the `X-Request-Id` header and written to every log line.
+
+## Tests
 
 ```bash
 ./gradlew build
@@ -164,15 +257,7 @@ After an intentional API change, regenerate the contract and commit it:
 ./gradlew test -PupdateContract
 ```
 
-## API conventions
-
-- Base path `/api/v1`. Contract: [contracts/openapi.yaml](contracts/openapi.yaml).
-- Authentication: HttpOnly session cookie `CONNECT_SESSION`. Unsafe requests must send `X-XSRF-TOKEN`
-  with the value of the `XSRF-TOKEN` cookie (`GET /api/v1/auth/csrf` issues it).
-- Errors: RFC 9457 `application/problem+json` with a stable `code` and the `requestId`, which is also
-  returned in the `X-Request-Id` header and written to every log line.
-
-## Layout
+## Project layout
 
 ```text
 core/                                   business logic, no web dependencies
@@ -204,7 +289,20 @@ contracts/asyncapi.yaml                 realtime (WebSocket) protocol
 docs/                                   spec, roadmap, ADRs
 ```
 
-## Decisions
+### Docker image
+
+```bash
+docker build -t connect-backend:dev .
+```
+
+Multi-stage, layered (dependencies change rarely, so updates pull a small layer), runs as a non-root user.
+CI publishes images to `ghcr.io/ynnhi2607/connect-be`.
+
+## Documentation
+
+- [docs/spec.md](docs/spec.md): product specification
+- [docs/roadmap.md](docs/roadmap.md): phases, scope and status
+- [docs/adr](docs/adr): architecture decision records
 
 - [ADR-0001](docs/adr/0001-modular-monolith.md) Modular monolith: core and api build modules, verified feature boundaries
 - [ADR-0002](docs/adr/0002-postgresql.md) PostgreSQL instead of MySQL
@@ -218,11 +316,6 @@ docs/                                   spec, roadmap, ADRs
 - [ADR-0010](docs/adr/0010-one-to-one-calls-webrtc.md) One-to-one calls with plain WebRTC
 - [ADR-0011](docs/adr/0011-voice-channels-livekit.md) Voice channels through a LiveKit SFU
 
-## Docker image
+## License
 
-```bash
-docker build -t connect-backend:dev .
-```
-
-Multi-stage, layered (dependencies change rarely, so updates pull a small layer), runs as a non-root user.
-CI publishes images to `ghcr.io/ynnhi2607/connect-be`.
+[MIT](LICENSE)
