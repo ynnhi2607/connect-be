@@ -1,8 +1,5 @@
 # ADR-0004: Google sign-in through OIDC and the account linking policy
 
-- Status: accepted
-- Date: 2026-12-15
-
 ## Context
 
 Users want "Continue with Google". The main risks are account takeover through email-based matching and

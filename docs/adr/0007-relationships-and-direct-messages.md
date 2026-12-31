@@ -1,8 +1,5 @@
 # ADR-0007: Relationships and direct messages
 
-- Status: accepted
-- Date: 2026-12-19
-
 ## Context
 
 People need to find each other, become friends, block abusers and talk outside servers, one to one or

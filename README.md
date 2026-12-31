@@ -46,6 +46,7 @@ in their own repositories.
 **Voice and video**
 - **Voice channels** with screen sharing (LiveKit)
 - **One-to-one calls**: voice or video between two browsers, relayed through a TURN server when needed
+- **Call history**: every call leaves a line in the conversation (its length, or that it was missed or declined)
 
 **Accounts**
 - **Sign-in** with email and password or Google, with account linking

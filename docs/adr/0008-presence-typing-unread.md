@@ -1,8 +1,5 @@
 # ADR-0008: Presence, typing, read state and mentions
 
-- Status: accepted
-- Date: 2026-12-19
-
 ## Context
 
 A chat needs to show who is online, who is typing, which channels have something new and when you

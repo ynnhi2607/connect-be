@@ -25,9 +25,15 @@ public record MessageView(
         @Schema(types = {"string", "null"}, format = "date-time", description = "Last edit, or null")
         Instant editedAt,
         boolean deleted,
-        List<ReactionSummary> reactions) {
+        List<ReactionSummary> reactions,
+        @Schema(allowableValues = {"TEXT", "CALL"}, description = "CALL: a call summary posted by the server")
+        String kind,
+        @Schema(types = {"object", "null"}, description = "Set for CALL messages")
+        CallSummary call) {
 
     public MessageView {
+        // Results stored before message kinds existed are replayed without these fields.
+        kind = kind == null ? "TEXT" : kind;
         // Results stored before reactions existed are replayed without the field.
         reactions = reactions == null ? List.of() : List.copyOf(reactions);
     }

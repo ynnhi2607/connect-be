@@ -1,8 +1,5 @@
 # ADR-0011: Voice channels through a LiveKit SFU
 
-- Status: accepted
-- Date: 2026-12-20
-
 ## Context
 
 Servers need voice channels for many people at once, with screen sharing. Peer-to-peer (as for 1:1
