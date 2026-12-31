@@ -33,6 +33,17 @@ public final class ActivityHints implements EventConsumer {
     private final CommunityDirectory directory;
     private final StringRedisTemplate redis;
     private final JsonMapper json;
+    /**
+     * A channel never moves between servers and a direct message never becomes a server channel, so the
+     * answer can be kept: one lookup per channel instead of one per message. Bounded, oldest out first.
+     */
+    private final Map<UUID, Optional<UUID>> serverOfChannel = java.util.Collections.synchronizedMap(
+            new java.util.LinkedHashMap<>(256, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<UUID, Optional<UUID>> eldest) {
+                    return size() > 10_000;
+                }
+            });
 
     public ActivityHints(DirectMessageService directMessages, CommunityDirectory directory, StringRedisTemplate redis,
             JsonMapper json) {
@@ -54,7 +65,7 @@ public final class ActivityHints implements EventConsumer {
         }
         UUID channelId = streamed.event().channelId();
         try {
-            Optional<UUID> serverId = directory.serverOf(channelId);
+            Optional<UUID> serverId = serverOfChannel.computeIfAbsent(channelId, directory::serverOf);
             if (serverId.isPresent()) {
                 redis.convertAndSend(LiveChannels.ACTIVITY, json.writeValueAsString(
                         Map.of("serverId", serverId.get(), "channelId", channelId)));
