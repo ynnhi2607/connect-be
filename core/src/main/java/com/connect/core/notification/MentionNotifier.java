@@ -51,15 +51,16 @@ public class MentionNotifier {
     /** @return the users notified by this delivery (empty for duplicates and non-mentions) */
     @Transactional
     public Set<UUID> apply(ChannelEventEnvelope event) {
-        Instant now = clock.instant();
-        if (!repository.recordInInbox(CONSUMER, event.eventId(), now)) {
-            return Set.of();
-        }
+        // Most events mention nobody: they have no effect, so they need no inbox row (no write at all).
         if (!"message.created".equals(event.type()) || !(event.payload().get("body") instanceof String body)) {
             return Set.of();
         }
         Set<String> usernames = mentionedUsernames(body);
         if (usernames.isEmpty()) {
+            return Set.of();
+        }
+        Instant now = clock.instant();
+        if (!repository.recordInInbox(CONSUMER, event.eventId(), now)) {
             return Set.of();
         }
         UUID messageId = UUID.fromString(String.valueOf(event.payload().get("messageId")));

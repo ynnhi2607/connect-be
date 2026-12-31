@@ -30,6 +30,16 @@ class MessageViews {
         return user == null ? UNKNOWN_USER : user.displayName();
     }
 
+    /**
+     * View of a message created in this transaction: the author name is already known and there are no
+     * reactions yet, so nothing is read back from the database.
+     */
+    MessageView created(MessageRow row, String authorName) {
+        return new MessageView(row.id(), row.channelId(), Long.toString(row.seq()), row.authorId(), authorName,
+                row.body(), row.version(), row.createdAt(), row.editedAt(), row.isDeleted(), List.of(),
+                row.isCall() ? "CALL" : "TEXT", row.call());
+    }
+
     MessageView of(MessageRow row, UUID viewerId) {
         return of(List.of(row), viewerId).getFirst();
     }

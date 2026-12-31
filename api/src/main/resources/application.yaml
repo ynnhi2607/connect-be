@@ -114,6 +114,11 @@ management:
     health:
       probes:
         enabled: true
+  # Nothing exports metrics or traces yet; per-request observations of the security filter chain only
+  # cost CPU (about 5% of it under load). Re-enable when an exporter is added.
+  observations:
+    enable:
+      spring.security: false
 
 logging:
   pattern:
