@@ -1,8 +1,5 @@
 # ADR-0006: Transactional outbox, Kafka consumer groups and Redis fan-out
 
-- Status: accepted
-- Date: 2026-12-18
-
 ## Context
 
 Phase 2 announced events in-process after commit, so live delivery only reached sockets on the node

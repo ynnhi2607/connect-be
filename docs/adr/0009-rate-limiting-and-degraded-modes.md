@@ -1,8 +1,5 @@
 # ADR-0009: Rate limiting, Redis outages and revocation hardening
 
-- Status: accepted
-- Date: 2026-12-20
-
 ## Context
 
 Writes must be protected from floods (one user, one hot channel, password guessing from one address)

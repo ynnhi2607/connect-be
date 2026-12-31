@@ -1,8 +1,5 @@
 # ADR-0003: Server-side sessions in Redis instead of JWT in localStorage
 
-- Status: accepted
-- Date: 2026-12-15
-
 ## Context
 
 The previous implementation hand-rolled HS256 JWTs (claims parsed with regular expressions), stored

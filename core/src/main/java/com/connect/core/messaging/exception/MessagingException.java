@@ -37,6 +37,11 @@ public final class MessagingException extends DomainException {
                 "Only the author can edit this message.");
     }
 
+    public static MessagingException notEditable() {
+        return new MessagingException(ErrorCategory.CONFLICT, "message_not_editable",
+                "Call summaries cannot be edited.");
+    }
+
     public static MessagingException cannotDeleteMessage() {
         return new MessagingException(ErrorCategory.FORBIDDEN, "cannot_delete_message",
                 "Only the author or a moderator can delete this message.");

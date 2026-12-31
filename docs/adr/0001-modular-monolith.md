@@ -1,8 +1,5 @@
 # ADR-0001: Modular monolith split into `core` and `api` build modules
 
-- Status: accepted (revised 2026-12-16)
-- Date: 2026-12-15
-
 ## Context
 
 The original code had Gradle modules `api` and `core`, but controllers lived in both and nothing

@@ -1,8 +1,5 @@
 # ADR-0002: PostgreSQL instead of MySQL
 
-- Status: accepted
-- Date: 2026-12-15
-
 ## Context
 
 Production ran MySQL 8.4 with a single `users` table. The messaging design (spec §5–8) relies on

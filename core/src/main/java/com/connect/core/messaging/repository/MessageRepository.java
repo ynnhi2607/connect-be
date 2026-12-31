@@ -1,5 +1,6 @@
 package com.connect.core.messaging.repository;
 
+import com.connect.core.messaging.dto.CallSummary;
 import com.connect.core.messaging.model.MessageRow;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -16,7 +17,8 @@ import org.springframework.stereotype.Repository;
 public class MessageRepository {
 
     private static final String COLUMNS =
-            "id, channel_id, author_id, created_seq, body, version, created_at, edited_at, deleted_at";
+            "id, channel_id, author_id, created_seq, body, version, created_at, edited_at, deleted_at, "
+            + "kind, call_outcome, call_video, call_duration_seconds";
 
     private final JdbcClient jdbc;
 
@@ -26,8 +28,10 @@ public class MessageRepository {
 
     public void insert(MessageRow message) {
         jdbc.sql("""
-                        insert into messages (id, channel_id, author_id, created_seq, body, version, created_at)
-                        values (:id, :channelId, :authorId, :seq, :body, :version, :createdAt)""")
+                        insert into messages (id, channel_id, author_id, created_seq, body, version, created_at,
+                                              kind, call_outcome, call_video, call_duration_seconds)
+                        values (:id, :channelId, :authorId, :seq, :body, :version, :createdAt,
+                                :kind, :callOutcome, :callVideo, :callDuration)""")
                 .param("id", message.id())
                 .param("channelId", message.channelId())
                 .param("authorId", message.authorId())
@@ -35,6 +39,10 @@ public class MessageRepository {
                 .param("body", message.body())
                 .param("version", message.version())
                 .param("createdAt", Timestamp.from(message.createdAt()))
+                .param("kind", message.isCall() ? "CALL" : "TEXT")
+                .param("callOutcome", message.isCall() ? message.call().outcome() : null)
+                .param("callVideo", message.isCall() ? message.call().video() : null)
+                .param("callDuration", message.isCall() ? message.call().durationSeconds() : null)
                 .update();
     }
 
@@ -97,7 +105,11 @@ public class MessageRepository {
                 rs.getInt("version"),
                 rs.getTimestamp("created_at").toInstant(),
                 instant(rs.getTimestamp("edited_at")),
-                instant(rs.getTimestamp("deleted_at")));
+                instant(rs.getTimestamp("deleted_at")),
+                "CALL".equals(rs.getString("kind"))
+                        ? new CallSummary(rs.getString("call_outcome"), rs.getBoolean("call_video"),
+                                rs.getObject("call_duration_seconds", Integer.class))
+                        : null);
     }
 
     private static Instant instant(Timestamp timestamp) {

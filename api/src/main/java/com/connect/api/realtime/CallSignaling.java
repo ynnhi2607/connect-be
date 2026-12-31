@@ -7,9 +7,12 @@ import com.connect.api.ratelimit.RateLimitProperties;
 import com.connect.api.ratelimit.RateLimiter;
 import com.connect.core.community.DirectMessageService;
 import com.connect.core.identity.dto.UserSummary;
+import com.connect.core.messaging.MessageService;
+import com.connect.core.messaging.dto.CallSummary;
 import com.connect.core.shared.error.DomainException;
 import com.connect.stream.LiveChannels;
 import jakarta.annotation.PreDestroy;
+import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,7 +42,8 @@ import tools.jackson.databind.json.JsonMapper;
  *       for both people ({@code call.ended} with a reason).
  * </ul>
  *
- * Frames reach the right socket on any node through {@code relay:calls}.
+ * Frames reach the right socket on any node through {@code relay:calls}. When a call ends, its outcome
+ * (answered with its duration, missed or declined) is posted in the conversation as a CALL message.
  */
 @Component
 class CallSignaling {
@@ -55,12 +59,14 @@ class CallSignaling {
     private final ConnectionRegistry registry;
     private final StringRedisTemplate redis;
     private final JsonMapper json;
+    private final MessageService messages;
+    private final Clock clock;
     private final ScheduledExecutorService timeouts =
             Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("call-timeouts").daemon().factory());
 
     CallSignaling(CallStore store, CallProperties properties, DirectMessageService directMessages,
             PresenceTracker presence, RateLimiter limiter, RateLimitProperties limits, ConnectionRegistry registry,
-            StringRedisTemplate redis, JsonMapper json) {
+            StringRedisTemplate redis, JsonMapper json, MessageService messages, Clock clock) {
         this.store = store;
         this.properties = properties;
         this.directMessages = directMessages;
@@ -70,6 +76,8 @@ class CallSignaling {
         this.registry = registry;
         this.redis = redis;
         this.json = json;
+        this.messages = messages;
+        this.clock = clock;
     }
 
     @PreDestroy
@@ -126,7 +134,7 @@ class CallSignaling {
         }
         boolean video = frame.path("video").asBoolean(false);
         Call call = new Call(UUID.randomUUID(), channelId, connection.userId(), connection.id(), peer.id(), "",
-                "ringing", video);
+                "ringing", video, 0);
         switch (store.start(call, properties.ringTimeout().plusSeconds(15))) {
             case CALLER_BUSY -> error(connection, "already_in_call", "You are already in a call.", channelId);
             case CALLEE_BUSY -> toConnection(connection, frame("call.ended", call, Map.of("reason", "busy")));
@@ -144,7 +152,7 @@ class CallSignaling {
     }
 
     private void accept(ClientConnection connection, Call call) {
-        if (!call.calleeId().equals(connection.userId()) || !store.accept(call, connection.id(), properties.maxDuration())) {
+        if (!call.calleeId().equals(connection.userId()) || !store.accept(call, connection.id(), properties.maxDuration(), clock.millis())) {
             error(connection, "call_not_found", "This call is no longer ringing.", null);
             return;
         }
@@ -209,7 +217,26 @@ class CallSignaling {
             String frame = frame("call.ended", ended, Map.of("reason", reason));
             route(ended.callerId(), null, null, frame);
             route(ended.calleeId(), null, null, frame);
+            postSummary(ended, reason);
         });
+    }
+
+    /** Leaves a trace of the call in the conversation, like Discord's "started a call that lasted 5 minutes". */
+    private void postSummary(Call ended, String reason) {
+        CallSummary summary;
+        if (ended.active() && ended.acceptedAt() > 0) {
+            int seconds = (int) Math.max(0, (clock.millis() - ended.acceptedAt()) / 1000);
+            summary = new CallSummary(CallSummary.COMPLETED, ended.video(), seconds);
+        } else {
+            summary = new CallSummary("declined".equals(reason) ? CallSummary.DECLINED : CallSummary.MISSED,
+                    ended.video(), null);
+        }
+        try {
+            messages.postCallSummary(ended.callerId(), ended.channelId(), ended.id(), summary);
+        } catch (RuntimeException failed) {
+            // The call itself already ended for both people; a missing summary is not worth failing for.
+            log.warn("Could not post the summary of call {}: {}", ended.id(), failed.getMessage());
+        }
     }
 
     private void withCall(ClientConnection connection, JsonNode frame, java.util.function.Consumer<Call> action) {

@@ -1,8 +1,5 @@
 # ADR-0010: One-to-one calls with plain WebRTC
 
-- Status: accepted
-- Date: 2026-12-20
-
 ## Context
 
 Users want voice and video calls in their direct messages. Media must not pass through the 1 GB VM in

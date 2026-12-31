@@ -55,6 +55,9 @@ public class MessageMutationService {
                     if (row.isDeleted()) {
                         throw MessagingException.messageDeleted();
                     }
+                    if (row.isCall()) {
+                        throw MessagingException.notEditable();
+                    }
                     if (!row.authorId().equals(actorId)) {
                         throw MessagingException.notMessageAuthor();
                     }
