@@ -174,22 +174,24 @@ Without them voice is disabled (joining a voice channel answers 503 `voice_unava
 
 ## Demo
 
-<!--
-  Short GIFs (10-20 s each) go in docs/images/. Replace each comment with the image line, e.g.
-  ![Live chat](docs/images/chat.gif)
--->
+Two people on the live site, side by side (recorded automatically with Playwright; the camera is
+Chrome's test pattern).
 
-**Live chat**: two browsers side by side, a message, a reaction and an edit arriving instantly.
-<!-- ![Live chat](docs/images/chat.gif) -->
+**Live chat**: a message and a reaction arrive on the other screen instantly.
 
-**Voice channel**: joining a voice room and sharing a screen.
-<!-- ![Voice channel](docs/images/voice.gif) -->
+![Live chat](docs/images/chat.gif)
 
-**Video call**: a one-to-one call from a direct message.
-<!-- ![Video call](docs/images/call.gif) -->
+**Voice channel**: someone joins the room and appears for everyone already in it.
 
-**Invites**: inviting a friend from a server and joining from the card in their messages.
-<!-- ![Invites](docs/images/invite.gif) -->
+![Voice channel](docs/images/voice.gif)
+
+**Video call**: a one-to-one call from a direct message, then its summary in the conversation.
+
+![Video call](docs/images/call.gif)
+
+**Invites**: inviting a friend from the server; they join from the card in their messages.
+
+![Invites](docs/images/invite.gif)
 
 ## API documentation
 
