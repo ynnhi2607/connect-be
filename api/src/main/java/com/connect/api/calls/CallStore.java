@@ -21,8 +21,9 @@ import org.springframework.stereotype.Component;
 public class CallStore {
 
     /** A call as stored. {@code calleeConnection} is empty until someone answers. */
+    /** @param acceptedAt epoch millis when the callee answered, 0 while ringing */
     public record Call(UUID id, UUID channelId, UUID callerId, String callerConnection, UUID calleeId,
-            String calleeConnection, String state, boolean video) {
+            String calleeConnection, String state, boolean video, long acceptedAt) {
 
         public boolean ringing() {
             return "ringing".equals(state);
@@ -48,7 +49,7 @@ public class CallStore {
     private static final RedisScript<Long> ACCEPT = RedisScript.of("""
             if redis.call('HGET', KEYS[1], 'state') ~= 'ringing' then return 0 end
             if redis.call('HGET', KEYS[1], 'calleeId') ~= ARGV[2] then return 0 end
-            redis.call('HSET', KEYS[1], 'state', 'active', 'calleeConnection', ARGV[1])
+            redis.call('HSET', KEYS[1], 'state', 'active', 'calleeConnection', ARGV[1], 'acceptedAt', ARGV[4])
             for i = 1, 3 do redis.call('PEXPIRE', KEYS[i], ARGV[3]) end
             return 1""", Long.class);
 
@@ -85,10 +86,10 @@ public class CallStore {
     }
 
     /** @return true if this connection answered first */
-    public boolean accept(Call call, String connectionId, Duration ttl) {
+    public boolean accept(Call call, String connectionId, Duration ttl, long nowMillis) {
         Long accepted = redis.execute(ACCEPT,
                 List.of(callKey(call.id()), userKey(call.callerId()), userKey(call.calleeId())),
-                connectionId, call.calleeId().toString(), Long.toString(ttl.toMillis()));
+                connectionId, call.calleeId().toString(), Long.toString(ttl.toMillis()), Long.toString(nowMillis));
         return accepted != null && accepted == 1;
     }
 
@@ -117,7 +118,7 @@ public class CallStore {
         return new Call(id, UUID.fromString(fields.get("channelId")), UUID.fromString(fields.get("callerId")),
                 fields.get("callerConnection"), UUID.fromString(fields.get("calleeId")),
                 fields.getOrDefault("calleeConnection", ""), fields.get("state"),
-                Boolean.parseBoolean(fields.get("video")));
+                Boolean.parseBoolean(fields.get("video")), Long.parseLong(fields.getOrDefault("acceptedAt", "0")));
     }
 
     private static Map<String, String> stringify(Map<Object, Object> fields) {

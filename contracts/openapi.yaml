@@ -1292,6 +1292,26 @@ paths:
       - Me
 components:
   schemas:
+    CallSummary:
+      type: object
+      properties:
+        durationSeconds:
+          type:
+          - integer
+          - "null"
+          format: int32
+          description: Talk time in seconds for completed calls
+        outcome:
+          type: string
+          enum:
+          - COMPLETED
+          - MISSED
+          - DECLINED
+        video:
+          type: boolean
+      required:
+      - outcome
+      - video
     ChannelEventEnvelope:
       type: object
       properties:
@@ -1730,6 +1750,12 @@ components:
           type: string
         body:
           type: string
+        call:
+          type:
+          - object
+          - "null"
+          $ref: "#/components/schemas/CallSummary"
+          description: Set for CALL messages
         channelId:
           type: string
           format: uuid
@@ -1747,6 +1773,12 @@ components:
         id:
           type: string
           format: uuid
+        kind:
+          type: string
+          description: "CALL: a call summary posted by the server"
+          enum:
+          - TEXT
+          - CALL
         reactions:
           type: array
           items:
@@ -1764,6 +1796,7 @@ components:
       - createdAt
       - deleted
       - id
+      - kind
       - reactions
       - seq
       - version

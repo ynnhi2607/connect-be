@@ -186,6 +186,49 @@ class CallSignalingTests extends IntegrationTest {
     }
 
     @Test
+    void everyEndedCallLeavesASummaryInTheConversation() {
+        Session ana = signUp("Ana");
+        Session bob = signUp("Bob");
+        String channelId = dm(ana, bob);
+        try (TestSocket anaSocket = TestSocket.connect(ana.browser()); TestSocket bobSocket = TestSocket.connect(bob.browser())) {
+            start(anaSocket, channelId);
+            String declined = next(bobSocket, "call.incoming").get("callId").asString();
+            send(bobSocket, "call.decline", declined);
+            next(anaSocket, "call.ended");
+
+            anaSocket.send(Map.of("type", "call.start", "channelId", channelId, "video", true));
+            String answered = next(bobSocket, "call.incoming").get("callId").asString();
+            send(bobSocket, "call.accept", answered);
+            next(anaSocket, "call.accepted");
+            send(bobSocket, "call.hangup", answered);
+            next(anaSocket, "call.ended");
+        }
+
+        JsonNode messages = bob.browser().get("/api/v1/channels/" + channelId + "/messages")
+                .assertStatus(200).json().get("messages");
+        List<JsonNode> calls = new java.util.ArrayList<>();
+        messages.forEach(message -> {
+            if ("CALL".equals(message.get("kind").asString())) {
+                calls.add(message);
+            }
+        });
+        assertThat(calls).hasSize(2);
+        assertThat(calls.get(0).get("authorId").asString()).as("posted as the caller").isEqualTo(ana.userId());
+        assertThat(calls.get(0).get("call").get("outcome").asString()).isEqualTo("DECLINED");
+        assertThat(calls.get(0).get("body").asString()).isEqualTo("Declined voice call");
+        JsonNode completed = calls.get(1).get("call");
+        assertThat(completed.get("outcome").asString()).isEqualTo("COMPLETED");
+        assertThat(completed.get("video").asBoolean()).isTrue();
+        assertThat(completed.get("durationSeconds").asInt()).isBetween(0, 10);
+        assertThat(calls.get(1).get("body").asString()).startsWith("Video call · 0:");
+
+        assertThat(ana.browser().exchange("PATCH", "/api/v1/channels/" + channelId + "/messages/"
+                        + calls.get(1).get("id").asString(), Map.of("body", "rewritten"),
+                Map.of("If-Match", "\"1\"", "Idempotency-Key", java.util.UUID.randomUUID().toString()))
+                .assertStatus(409).json().get("code").asString()).isEqualTo("message_not_editable");
+    }
+
+    @Test
     void callingSomeoneOfflineEndsAtOnceAndADroppedSocketEndsTheCall() {
         Session ana = signUp("Ana");
         Session bob = signUp("Bob");

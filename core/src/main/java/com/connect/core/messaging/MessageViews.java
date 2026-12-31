@@ -42,7 +42,8 @@ class MessageViews {
             UserSummary author = authors.get(row.authorId());
             return new MessageView(row.id(), row.channelId(), Long.toString(row.seq()), row.authorId(),
                     author == null ? UNKNOWN_USER : author.displayName(), row.body(), row.version(), row.createdAt(),
-                    row.editedAt(), row.isDeleted(), reactionsById.getOrDefault(row.id(), List.of()));
+                    row.editedAt(), row.isDeleted(), reactionsById.getOrDefault(row.id(), List.of()),
+                    row.isCall() ? "CALL" : "TEXT", row.call());
         }).toList();
     }
 }

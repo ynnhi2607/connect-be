@@ -3,6 +3,7 @@ package com.connect.core.messaging;
 import com.connect.core.community.ChannelSequencer;
 import com.connect.core.community.ChannelService;
 import com.connect.core.messaging.dto.MessagePage;
+import com.connect.core.messaging.dto.CallSummary;
 import com.connect.core.messaging.dto.MessageView;
 import com.connect.core.messaging.dto.SendResult;
 import com.connect.core.messaging.exception.MessagingException;
@@ -70,6 +71,37 @@ public class MessageService {
                     return views.of(row, actorId);
                 });
         return new SendResult(outcome.result(), outcome.replayed());
+    }
+
+    /**
+     * Posts the summary of a finished 1:1 call in its conversation, as the caller. Idempotent per call
+     * (the call id is the command id), so a retried end never posts twice.
+     */
+    public MessageView postCallSummary(UUID callerId, UUID channelId, UUID callId, CallSummary call) {
+        String body = call.describe();
+        return commands.execute(callerId, channelId, callId, "message.call",
+                List.of(call.outcome(), Boolean.toString(call.video()), String.valueOf(call.durationSeconds())),
+                MessageView.class, lock -> {
+                    UUID messageId = Uuids.v7(clock);
+                    Instant now = clock.instant();
+                    String authorName = views.displayName(callerId);
+                    Map<String, Object> summary = new java.util.LinkedHashMap<>();
+                    summary.put("outcome", call.outcome());
+                    summary.put("video", call.video());
+                    summary.put("durationSeconds", call.durationSeconds());
+                    long seq = commands.appendEvent(channelId, "message.created", callerId, allocated -> Map.of(
+                            "messageId", messageId,
+                            "authorName", authorName,
+                            "body", body,
+                            "createdSeq", Long.toString(allocated),
+                            "version", 1,
+                            "createdAt", now.toString(),
+                            "kind", "CALL",
+                            "call", summary));
+                    MessageRow row = MessageRow.call(messageId, channelId, callerId, seq, call, now);
+                    messages.insert(row);
+                    return views.of(row, callerId);
+                }).result();
     }
 
     /**
