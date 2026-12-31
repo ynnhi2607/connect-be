@@ -13,6 +13,9 @@ in their own repositories.
 [Deployment](https://github.com/ynnhi2607/connect-deploy) ·
 [Roadmap](docs/roadmap.md)
 
+**Try it**: sign in on the live demo with `demo@connect.example` / `TryConnect-2026` (a shared account
+with a friend, a server and a few messages), or create your own account.
+
 ## Contents
 
 - [Features](#features)
