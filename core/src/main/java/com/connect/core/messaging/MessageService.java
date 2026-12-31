@@ -68,7 +68,7 @@ public class MessageService {
                             "createdAt", now.toString()));
                     MessageRow row = MessageRow.created(messageId, channelId, actorId, seq, body, now);
                     messages.insert(row);
-                    return views.of(row, actorId);
+                    return views.created(row, authorName);
                 });
         return new SendResult(outcome.result(), outcome.replayed());
     }
@@ -100,7 +100,7 @@ public class MessageService {
                             "call", summary));
                     MessageRow row = MessageRow.call(messageId, channelId, callerId, seq, call, now);
                     messages.insert(row);
-                    return views.of(row, callerId);
+                    return views.created(row, authorName);
                 }).result();
     }
 
